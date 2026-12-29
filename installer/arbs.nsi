@@ -1,7 +1,7 @@
 ; Per-user installer. Build the app into installer\app first (see README).
 Unicode true
 !include "MUI2.nsh"
-!define VERSION "0.3.0"
+!define VERSION "0.4.0"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArBS"
 
 Name "Architect's Billing Solution"

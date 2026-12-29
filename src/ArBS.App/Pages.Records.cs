@@ -15,7 +15,25 @@ public partial class MainWindow
         .Button("New client", () => EditClient(null))
         .ButtonOn("Edit", c => EditClient(c))
         .ButtonOn("Delete", DeleteClient)
+        .Button("Import from Excel or CSV", ImportClients)
+        .Button("Format to fill in", () => ExportCsv("clients-format", Core.Clients.Template()))
         .OnOpen(c => EditClient(c));
+
+    private void ImportClients()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Import clients", Filter = "Excel or CSV|*.xlsx;*.xls;*.csv" };
+        if (dialog.ShowDialog(this) != true) return;
+        var (rows, error) = Spreadsheet.Read(dialog.FileName);
+        if (error != null) { Tell(error); return; }
+        var import = Core.Clients.Read(Db, rows);
+        static string Some(List<string> lines) => string.Join("\n", lines.Take(12)) + (lines.Count > 12 ? $"\n...and {lines.Count - 12} more" : "");
+        if (import.Errors.Count > 0) { Tell("Nothing was imported. Correct these and import again:\n\n" + Some(import.Errors)); return; }
+        var skipped = import.Skipped.Count > 0 ? $"\n\nAlready on your list, so left as they are ({import.Skipped.Count}):\n{Some(import.Skipped)}" : "";
+        if (import.Clients.Count == 0) { Tell("There are no new clients in this file." + skipped); return; }
+        if (!Confirm($"Add {import.Clients.Count} client(s)?{skipped}")) return;
+        Core.Clients.Apply(Db, import);
+        if (Save()) ShowPage(_current);
+    }
 
     public Form ClientForm(Client? existing)
     {

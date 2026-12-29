@@ -684,6 +684,49 @@ internal static class Extreme
                 && !doc.Contains("@footqr") && old.Design is { PageNumbers: true, Watermark: WatermarkKind.None } && old.Uses.Letters;
         });
 
+        Try("client import: CSV and Excel files, the format itself, and bad rows", () =>
+        {
+            var folder = Directory.CreateTempSubdirectory("arbs-clients").FullName;
+            try
+            {
+                var db = new Database();
+                db.Clients.Add(new Client { Name = "Old Client" });
+                var format = Path.Combine(folder, "format.csv");
+                Store.WriteCsv(format, Clients.Template());
+                if (Clients.Read(db, Spreadsheet.Read(format).Rows) is not { Clients.Count: 0, Errors.Count: 0 }) return false;
+
+                // A minimal workbook: numbers are stored as numbers, as Excel does for phone and PIN.
+                var book = Path.Combine(folder, "clients.xlsx");
+                using (var zip = System.IO.Compression.ZipFile.Open(book, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    void Part(string name, string xml) { using var w = new StreamWriter(zip.CreateEntry(name).Open()); w.Write(xml); }
+                    static string Text(string v) => $"<c t=\"inlineStr\"><is><t>{v}</t></is></c>";
+                    static string Number(string v) => $"<c><v>{v}</v></c>";
+                    const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+                    Part("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>");
+                    Part("_rels/.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"r1\" Type=\"{rel}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+                    Part("xl/workbook.xml", $"<workbook xmlns=\"{main}\" xmlns:r=\"{rel}\"><sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"r1\"/></sheets></workbook>");
+                    Part("xl/_rels/workbook.xml.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"r1\" Type=\"{rel}/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
+                    Part("xl/worksheets/sheet1.xml", $"<worksheet xmlns=\"{main}\"><sheetData>"
+                        + "<row>" + Text("Name *") + Text("Phone") + Text("PIN code") + Text("State") + "</row>"
+                        + "<row>" + Text("New Client") + Number("919000000000") + Number("583201") + Number("7") + "</row>"
+                        + "<row>" + Text("old client") + "</row><row>" + Text("NEW CLIENT") + "</row>"
+                        + "</sheetData></worksheet>");
+                }
+                var (rows, error) = Spreadsheet.Read(book);
+                var import = Clients.Read(db, rows);
+                if (error != null || import is not { Errors.Count: 0, Skipped.Count: 2, Clients: [{ Phone: "919000000000", Pin: "583201", StateCode: "07" }] }) return false;
+                Clients.Apply(db, import);
+
+                var bad = Clients.Read(db, [["Name", "State", "GSTIN"], ["A", "Atlantis", ""], ["", "", ""], ["B", "29", "nonsense"], ["C", "", ""]]);
+                Clients.Apply(db, bad);
+                File.WriteAllText(Path.Combine(folder, "broken.xlsx"), "not a workbook");
+                return db.Clients.Count == 2 && bad.Errors.Count == 3 && Spreadsheet.Read(Path.Combine(folder, "broken.xlsx")).Error != null
+                    && Spreadsheet.Read(Path.Combine(folder, "missing.csv")).Error != null;
+            }
+            finally { Directory.Delete(folder, true); }
+        });
+
         Console.WriteLine($"Extreme cases: {cases - failures} of {cases} passed.");
         return failures;
     }
