@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ArBS.Core/ArBS.Core.csproj" />
+  </Folder>
+  <Folder Name="/src/ArBS.App/">
+    <Project Path="src/ArBS.App/ArBS.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ArBS.Tests/ArBS.Tests.csproj" />
+  </Folder>
+</Solution>

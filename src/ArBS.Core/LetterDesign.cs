@@ -1,0 +1,77 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace ArBS.Core;
+
+public enum Place { Left, Centre, Right }
+public enum WatermarkKind { None, Text, Picture }
+
+/// <summary>How the practice's letterhead looks: header, footer and watermark.</summary>
+public class LetterDesign
+{
+    public bool ShowLogo { get; set; } = true;
+    public Place LogoPlace { get; set; } = Place.Centre;
+    public int LogoHeightMm { get; set; } = 18;
+    /// <summary>Lines of the header, the first one large. Blank: made from the practice's details.</summary>
+    public string HeaderText { get; set; } = "";
+    public Place HeaderAlign { get; set; } = Place.Centre;
+    public bool HeaderRule { get; set; } = true;
+    /// <summary>The company's accent colour, as #RRGGBB: documents and the app take it.</summary>
+    public string Accent { get; set; } = "#FF7631";
+
+    public string FooterText { get; set; } = "";
+    public Place FooterAlign { get; set; } = Place.Centre;
+    public bool FooterRule { get; set; } = true;
+    public bool PageNumbers { get; set; } = true;
+
+    public WatermarkKind Watermark { get; set; }
+    public string WatermarkText { get; set; } = "";
+    public string WatermarkImage { get; set; } = "";
+    /// <summary>How strong the watermark is, in percent.</summary>
+    public int WatermarkStrength { get; set; } = 8;
+
+    public static bool IsColour(string s) => Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$");
+
+    private static IEnumerable<string> Lines(string text) =>
+        text.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
+
+    /// <summary>What goes on every page: footer, page numbers and watermark.</summary>
+    internal static void EveryPage(StringBuilder sb, Practice p)
+    {
+        var d = p.Design;
+        var accent = IsColour(d.Accent) ? d.Accent : "#FF7631";
+        sb.AppendLine("@colour " + accent);
+        if (d.PageNumbers) sb.AppendLine("@pagenumbers");
+        // Pre-printed paper carries its own footer and artwork.
+        var printed = p.Letterhead == LetterheadStyle.PrePrinted;
+        if (printed) return;
+        sb.AppendLine($"@footstyle {d.FooterAlign} {(d.FooterRule ? "rule" : "plain")} {accent}");
+        foreach (var line in Lines(d.FooterText).Take(5)) sb.AppendLine("@foot " + line);
+        if (d.Watermark == WatermarkKind.Text && d.WatermarkText.Trim().Length > 0)
+            sb.AppendLine($"@watermark text {d.WatermarkStrength} {string.Join(" ", Lines(d.WatermarkText))}");
+        else if (d.Watermark == WatermarkKind.Picture && d.WatermarkImage.Length > 0)
+            sb.AppendLine($"@watermark picture {d.WatermarkStrength} {d.WatermarkImage}");
+    }
+
+    /// <summary>The logo and the header lines.</summary>
+    internal static void Header(StringBuilder sb, Practice p, IEnumerable<string> automatic)
+    {
+        var d = p.Design;
+        var own = Lines(d.HeaderText).Take(8).Select((l, i) => (i == 0 ? "# " : "^ ") + l).ToList();
+        var text = own.Count > 0 ? own : automatic.ToList();
+        var logo = d.ShowLogo && p.LogoImage.Length > 0;
+        var height = Math.Clamp(d.LogoHeightMm, 8, 60);
+
+        var beside = logo && d.LogoPlace != Place.Centre;
+        if (logo && !beside) sb.AppendLine($"@image {height} {p.LogoImage}");
+        if (beside) sb.AppendLine($"@side {d.LogoPlace} {height} {p.LogoImage}");
+        if (text.Count > 0)
+        {
+            sb.AppendLine("@align " + d.HeaderAlign);
+            foreach (var line in text) sb.AppendLine(line);
+            sb.AppendLine("@align Centre");
+        }
+        if (beside) sb.AppendLine("@endside");
+        if (d.HeaderRule && text.Count > 0) sb.AppendLine("---");
+    }
+}

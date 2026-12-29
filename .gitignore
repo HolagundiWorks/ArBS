@@ -1,0 +1,12 @@
+bin/
+obj/
+dist/
+samples/
+*.pdf
+installer/app/
+installer/*.exe
+installer/files-to-remove.nsh
+arbs-data.json
+companies.json
+*.zip
+*.tmp
