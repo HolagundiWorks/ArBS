@@ -149,6 +149,16 @@ public static class Billing
         return error;
     }
 
+    private static void RecordFeeTerms(Database db, Invoice inv)
+    {
+        if (inv.DebitFor != null || db.Project(inv.ProjectId) is not { TotalFee: > 0 } project || !inv.Lines.Any(l => l.StageKey != null)) return;
+        var basis = project.LumpSumFee > 0 ? "Lump sum fee"
+            : $"{project.FeePercent:0.##}% of the cost of works, estimated at {Money.Rs(project.CostOfWorks)}";
+        inv.FeeBasis = project.Category.Length > 0 ? $"{basis} · {project.Category}" : basis;
+        inv.FeeTotal = project.TotalFee;
+        inv.FeeBefore = Coa.Billed(db, project.Id, includeRetainer: true);
+    }
+
     /// <summary>Checks the draft, numbers it, freezes its tax and adds it to the books.</summary>
     public static string? Issue(Database db, Invoice inv)
     {
@@ -164,6 +174,7 @@ public static class Billing
         var number = NextNumber(db, inv.Date);
         if (number.Length > 16) return "The invoice number exceeds 16 characters. Shorten the prefix in Settings.";
         inv.Number = number;
+        RecordFeeTerms(db, inv);
         SetTax(db, inv);
         BankAccounts.Settle(db, inv);
         db.Invoices.Add(inv);
@@ -175,6 +186,7 @@ public static class Billing
     {
         if (Prepare(db, inv) is { } error) return error;
         inv.Number = Next(db.Proformas, "PI", inv.Date);
+        RecordFeeTerms(db, inv);
         SetTax(db, inv);
         BankAccounts.Settle(db, inv);
         db.Proformas.Add(inv);

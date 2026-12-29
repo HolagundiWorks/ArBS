@@ -357,9 +357,10 @@ public static class Printing
                     row.Cells.Add(new TableCell(para)
                     {
                         Padding = new Thickness(4, 2, 4, 2),
-                        BorderBrush = rule,
                         Background = bold ? shade : null,
                         BorderThickness = new Thickness(0, 0, grid ? 0.7 : 0, 0.7),
+                        // Heading rows are underlined in the accent, like a drawing's title block.
+                        BorderBrush = bold ? stroke : rule,
                     });
                 }
                 table.RowGroups[0].Rows.Add(row);
@@ -384,10 +385,19 @@ public static class Printing
             else if (line.StartsWith("@space ") && int.TryParse(line[7..], out var mm))
                 Add(new BlockUIContainer(new Border { Height = Math.Clamp(mm, 0, 120) * 96 / 25.4 }) { Margin = new Thickness(0) });
             else if (line.StartsWith("@qr ") && line.Split(' ', 3) is [_, var side, var content] && int.TryParse(side, out var qrMm))
-                AddQr(Add, content, qrMm);
+            {
+                // Beside the payment details where they are the text just above, to spare the height.
+                if (doc.Blocks.LastBlock is Paragraph note && beside is null && !newPage) BesideQr(doc, note, content, qrMm);
+                else AddQr(Add, content, qrMm);
+            }
             else if (line.StartsWith("@image "))
                 AddImage(Add, line[7..], imageFolder);
-            else if (line.StartsWith("## ")) Add(Para(line[3..], size: 15, bold: true, below: 6));
+            else if (line.StartsWith("## "))
+            {
+                var heading = Para(line[3..], size: 13.5, bold: true, below: 4);
+                heading.Foreground = ink;
+                Add(heading);
+            }
             else if (line.StartsWith("# "))
             {
                 var title = Para(line[2..], align, 22, true, 2);
@@ -440,6 +450,35 @@ public static class Printing
             { Margin = new Thickness(0, 4, 0, 0) });
     }
 
+    /// <summary>The page's width less its side margins.</summary>
+    private const double TextWidth = 794 - 2 * 56;
+
+    /// <summary>Puts a payment code to the right of the payment details, to keep a bill on one page.</summary>
+    private static void BesideQr(FlowDocument doc, Paragraph last, string content, int mm)
+    {
+        // The details are every paragraph back to the heading above them.
+        var details = new List<Block> { last };
+        while (details[0].PreviousBlock is Paragraph above && above.FontWeight != FontWeights.Bold) details.Insert(0, above);
+        var text = new TableCell();
+        var code = new TableCell();
+        foreach (var block in details)
+        {
+            doc.Blocks.Remove(block);
+            text.Blocks.Add(block);
+        }
+        AddQr(b => code.Blocks.Add(b), content, mm);
+        var table = new Table { CellSpacing = 0, Margin = new Thickness(0, 0, 0, 4) };
+        // Both widths are stated: a page table gives a "star" column next to a fixed one almost nothing.
+        table.Columns.Add(new TableColumn { Width = new GridLength(TextWidth - 130) });
+        table.Columns.Add(new TableColumn { Width = new GridLength(130) });
+        var row = new TableRow();
+        row.Cells.Add(text);
+        row.Cells.Add(code);
+        table.RowGroups.Add(new TableRowGroup());
+        table.RowGroups[0].Rows.Add(row);
+        doc.Blocks.Add(table);
+    }
+
     /// <summary>A table of two cells: the logo, and the column the header lines go into.</summary>
     private static TableCell Beside(Action<Block> add, bool right, string height, string file, string folder)
     {
@@ -448,8 +487,8 @@ public static class Printing
         var mm = int.TryParse(height, out var h) ? h : 18;
         AddImage(b => picture.Blocks.Add(b), $"{mm} {file}", folder);
         var table = new Table { CellSpacing = 8, Margin = new Thickness(0) };
-        var wide = new GridLength(1, GridUnitType.Star);
         var narrow = new GridLength(Math.Clamp(mm, 8, 60) * 96 / 25.4 * 2);
+        var wide = new GridLength(TextWidth - narrow.Value - 24);
         table.Columns.Add(new TableColumn { Width = right ? wide : narrow });
         table.Columns.Add(new TableColumn { Width = right ? narrow : wide });
         var row = new TableRow();

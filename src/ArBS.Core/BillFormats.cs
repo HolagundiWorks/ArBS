@@ -58,17 +58,30 @@ public static partial class Documents
         foreach (var line in account.Lines()) sb.AppendLine(Plain(line));
         if (BankAccounts.UpiLink(db, inv) is { } link)
         {
+            sb.AppendLine("Scan the code to pay by UPI" + (inv.QrAmount ? "" : " (enter the amount)"));
             sb.AppendLine("@qr 24 " + link);
-            sb.AppendLine("Scan to pay by UPI" + (inv.QrAmount ? "" : " (enter the amount)"));
         }
+    }
+
+    /// <summary>Where the stages billed stand against the whole fee of the project.</summary>
+    private static void FeeStatement(StringBuilder sb, Invoice inv)
+    {
+        if (inv.FeeTotal <= 0) return;
+        var now = inv.Lines.Where(l => l.StageKey != null).Sum(l => l.Amount);
+        sb.AppendLine("## Professional fee statement");
+        sb.AppendLine("Fee basis: " + OneLine(inv.FeeBasis));
+        sb.AppendLine("@grid");
+        sb.AppendLine("@cols 1,1,1,1");
+        sb.AppendLine("|! Total fee (₹) | Billed earlier (₹) | This bill (₹) | Balance (₹) |");
+        Row(sb, Money.Format(inv.FeeTotal), Money.Format(inv.FeeBefore), Money.Format(now), Money.Format(Math.Max(0, inv.FeeTotal - inv.FeeBefore - now)));
     }
 
     private static void Signature(StringBuilder sb, Practice p)
     {
-        sb.AppendLine("@space 3");
         sb.AppendLine("> For " + (p.Name.Length > 0 ? p.Name : p.Architect));
-        sb.AppendLine("@space 12");
-        sb.AppendLine("> Authorised signatory");
+        sb.AppendLine("@space 9");
+        var architect = p.Architect.Length == 0 ? "" : $": Ar. {p.Architect}" + (p.CoaNumber.Length > 0 ? $", COA Reg. No. {p.CoaNumber}" : "");
+        sb.AppendLine("> Authorised signatory" + architect);
     }
 
     /// <summary>Supplier, document and recipient boxes shared by the two GST formats.</summary>
@@ -87,7 +100,7 @@ public static partial class Documents
         Row(sb, OneLine(p.Address), "Date: " + inv.Date.ToString("dd-MM-yyyy"));
         Row(sb, "GSTIN: " + p.Gstin + (p.Pan.Length > 0 ? "   PAN: " + p.Pan : ""), "State: " + State(p.StateCode));
         Row(sb, string.Join("   ", new[] { p.Phone, p.Email }.Where(s => s.Length > 0)), "Place of supply: " + State(inv.PlaceOfSupply));
-        sb.AppendLine();
+        sb.AppendLine("@space 2");
         sb.AppendLine("@grid");
         sb.AppendLine("@cols 3,2");
         var source = db.Source(inv.IncomeSourceId);
@@ -96,7 +109,7 @@ public static partial class Documents
         Row(sb, OneLine(c.Address), OneLine(source?.Address ?? prj?.SiteAddress ?? ""));
         Row(sb, "GSTIN: " + (c.Gstin.Length > 0 ? c.Gstin : "Unregistered"), "Type of income: " + Income.TypeOf(db, inv));
         Row(sb, c.Country.Length > 0 ? "Country: " + c.Country : "State: " + State(c.StateCode), "");
-        sb.AppendLine();
+        sb.AppendLine("@space 2");
         if (inv.Irn.Length > 0)
         {
             sb.AppendLine($"IRN: {inv.Irn}");
@@ -145,7 +158,7 @@ public static partial class Documents
                 Row(sb, (n++).ToString(), Describe(l), GstReturns.SacOf(db, inv.Sac, inv.IncomeSourceId), Money.Format(l.Amount), Money.Format(cg), Money.Format(sg), Money.Format(l.Amount + cg + sg));
             }
         }
-        sb.AppendLine();
+        sb.AppendLine("@space 2");
         sb.AppendLine("@grid");
         sb.AppendLine("@cols 3,1");
         Row(sb, "Taxable value", Money.Format(inv.Taxable));
@@ -158,9 +171,10 @@ public static partial class Documents
         }
         if (inv.RoundOff != 0) Row(sb, "Round off", Money.Format(inv.RoundOff));
         sb.AppendLine($"|! Invoice total (₹) | {Money.Format(inv.Total)} |");
-        sb.AppendLine();
+        sb.AppendLine("@space 2");
         if (inv.Supply == Supply.ReverseCharge) ReverseCharge(sb, inv);
         else sb.AppendLine("Tax payable on reverse charge: No");
+        FeeStatement(sb, inv);
         Payment(sb, db, inv);
         Signature(sb, p);
         return sb.ToString();
@@ -182,6 +196,7 @@ public static partial class Documents
         sb.AppendLine($"|! | Total | | {Money.Format(inv.Total)} |");
         sb.AppendLine();
         ReverseCharge(sb, inv);
+        FeeStatement(sb, inv);
         Payment(sb, db, inv);
         Signature(sb, p);
         return sb.ToString();
@@ -239,6 +254,7 @@ public static partial class Documents
         sb.AppendLine("Dear Sir/Madam,");
         sb.AppendLine("Kindly arrange payment of the following" + (Income.KindOf(db, inv) is null ? " towards professional services." : "."));
         Particulars(sb, db, inv);
+        FeeStatement(sb, inv);
         Payment(sb, db, inv);
         sb.AppendLine("Not registered under GST; no tax is charged.");
         ReverseCharge(sb, inv);
@@ -255,6 +271,7 @@ public static partial class Documents
         Addressed(sb, db, inv, "Proforma no: ");
         sb.AppendLine("This is not a tax invoice or a bill. The invoice will be issued when the payment is received or the service is billed.");
         Particulars(sb, db, inv);
+        FeeStatement(sb, inv);
         Payment(sb, db, inv);
         if (inv.GstMode == GstMode.Regular) sb.AppendLine("GST is shown at the present rate; the tax invoice will carry the rate on its date of issue.");
         if (inv.GstMode == GstMode.Composition) sb.AppendLine("Composition taxable person, not eligible to collect tax on supplies.");

@@ -18,6 +18,7 @@ Windows desktop app for an architect practising as a sole proprietor.
 - Backup to a folder you choose, and restore
 - Multiple companies, each with its own file
 - Company branding: logo, accent colour, letterhead header, footer with page numbers, watermark
+- Bills for architects: professional fee statement by stage, COA registration under the signature
 - Clients imported from Excel or CSV ([format](docs/CLIENT-IMPORT.md))
 - Features switched on or off in Company setup
 - GSTR-1, GSTR-3B and e-invoice files for upload on the portal; GSTR-2B match; GSTR-9 working; interest and late fee
@@ -61,7 +62,7 @@ in place of `Documents\ArBS`.
 .\installer\build.ps1
 ```
 
-The result is `installer\ArBS-Setup-0.5.0.exe`. It installs for the current user without administrator rights,
+The result is `installer\ArBS-Setup-0.6.0.exe`. It installs for the current user without administrator rights,
 includes .NET, and leaves company files alone on uninstall.
 
 ## To confirm with an accountant or COA

@@ -123,6 +123,10 @@ public class Invoice : Entity
     public string? IncomeSourceId { get; set; }
     /// <summary>The type of income taken from the client when the bill was issued, where it has no income source.</summary>
     public IncomeKind? Kind { get; set; }
+    /// <summary>The project's fee terms as they stood when a stage was billed, so that a reprint does not change.</summary>
+    public string FeeBasis { get; set; } = "";
+    public decimal FeeTotal { get; set; }
+    public decimal FeeBefore { get; set; }
     public Supply Supply { get; set; }
     /// <summary>Blank means the practice's own SAC.</summary>
     public string Sac { get; set; } = "";

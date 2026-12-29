@@ -750,6 +750,25 @@ internal static class Extreme
                 && Income.Rows(db, Billing.FinancialYear(home.Date)).Any(r => r.Head == "Residential house rent");
         });
 
+        Try("bills of a project state the fee terms as they stood, and a reprint keeps them", () =>
+        {
+            Gst(out var db);
+            var project = new Project { Id = "p", ClientId = "c", Title = "House", Category = "Individual house", CostOfWorks = 4_000_000, FeePercent = 7.5m };
+            db.Projects.Add(project);
+            Invoice Stage(string key, decimal amount)
+            {
+                var bill = new Invoice { ClientId = "c", ProjectId = "p", Date = DateTime.Today, Lines = [new InvoiceLine { Description = key, Amount = amount, StageKey = key }] };
+                return Billing.Issue(db, bill) is null ? bill : throw new InvalidOperationException();
+            }
+            var first = Stage("1", 30_000);
+            var second = Stage("2", 30_000);
+            project.CostOfWorks = 9_000_000;
+            var doc = Documents.Invoice(db, second);
+            return first is { FeeTotal: 300_000, FeeBefore: 0 } && second.FeeBefore == 30_000
+                && doc.Contains("Professional fee statement") && doc.Contains("Individual house") && doc.Contains("3,00,000.00 | 30,000.00 | 30,000.00 | 2,40,000.00")
+                && !Documents.Invoice(db, new Invoice { ClientId = "c", Date = DateTime.Today, Lines = [new InvoiceLine { Description = "x", Amount = 100 }] }).Contains("fee statement");
+        });
+
         Console.WriteLine($"Extreme cases: {cases - failures} of {cases} passed.");
         return failures;
     }
