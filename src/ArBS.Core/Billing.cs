@@ -122,13 +122,42 @@ public static class Billing
             (t.Taxable, t.NonTaxable, t.Cgst, t.Sgst, t.Igst, t.RoundOff, t.Total);
     }
 
+    /// <summary>
+    /// What the client's declared type of income makes of a new bill. A bill for a project is always
+    /// professional fees, and a bill raised from an income source follows the source.
+    /// </summary>
+    public static (IncomeKind? Kind, string Sac, Supply Supply) ClientTerms(Database db, Invoice inv)
+    {
+        var own = (inv.Kind, inv.Sac, inv.Supply);
+        // A debit note or a bill from a proforma already carries what was settled before.
+        if (inv.IncomeSourceId != null || inv.ProjectId != null || inv.DebitFor != null || inv.Kind != null
+            || db.Client(inv.ClientId) is not { } client) return own;
+        var code = inv.Sac.Length > 0 ? inv.Sac : client.Sac.Length > 0 ? client.Sac
+            : client.IncomeType is null ? "" : Income.CodeFor(db, client.IncomeType);
+        var supply = client.IncomeType is { } kind && inv.Supply == Supply.Taxable
+            ? Income.SupplyOf(db, new IncomeSource { Kind = kind, ClientId = client.Id }) : inv.Supply;
+        return (client.IncomeType, code, supply);
+    }
+
+    /// <summary>Applies the client's terms and checks the draft; a refused draft is left as it was.</summary>
+    private static string? Prepare(Database db, Invoice inv)
+    {
+        var before = (inv.Kind, inv.Sac, inv.Supply);
+        (inv.Kind, inv.Sac, inv.Supply) = ClientTerms(db, inv);
+        var error = CheckDraft(db, inv);
+        if (error != null) (inv.Kind, inv.Sac, inv.Supply) = before;
+        return error;
+    }
+
     /// <summary>Checks the draft, numbers it, freezes its tax and adds it to the books.</summary>
     public static string? Issue(Database db, Invoice inv)
     {
-        if (CheckDraft(db, inv) is { } error) return error;
+        var before = (inv.Kind, inv.Sac, inv.Supply);
+        if (Prepare(db, inv) is { } error) return error;
         var latest = db.Invoices
             .Where(i => FinancialYear(i.Date) == FinancialYear(inv.Date))
             .Select(i => (DateTime?)i.Date.Date).Max();
+        if (latest > inv.Date.Date) (inv.Kind, inv.Sac, inv.Supply) = before;
         if (latest > inv.Date.Date)
             return $"Invoice numbers run in date order. Use {latest:dd-MM-yyyy} or a later date.";
 
@@ -144,7 +173,7 @@ public static class Billing
     /// <summary>A proforma has its own numbers and is not counted as billed or taxed.</summary>
     public static string? IssueProforma(Database db, Invoice inv)
     {
-        if (CheckDraft(db, inv) is { } error) return error;
+        if (Prepare(db, inv) is { } error) return error;
         inv.Number = Next(db.Proformas, "PI", inv.Date);
         SetTax(db, inv);
         BankAccounts.Settle(db, inv);
@@ -163,7 +192,7 @@ public static class Billing
         var inv = new Invoice
         {
             Date = date, ClientId = proforma.ClientId, ProjectId = proforma.ProjectId, Notes = proforma.Notes,
-            IncomeSourceId = proforma.IncomeSourceId, Supply = proforma.Supply, WithTax = proforma.WithTax, Sac = proforma.Sac,
+            IncomeSourceId = proforma.IncomeSourceId, Kind = proforma.Kind, Supply = proforma.Supply, WithTax = proforma.WithTax, Sac = proforma.Sac,
             BankAccountId = proforma.BankAccountId, QrAmount = proforma.QrAmount,
             Lines = proforma.Lines.Select(l => new InvoiceLine
                 { Description = l.Description, Amount = l.Amount, PureAgent = l.PureAgent, StageKey = l.StageKey }).ToList(),
@@ -229,7 +258,7 @@ public static class Reports
             inv.Sum(i => i.Cgst + i.Sgst + i.Igst),
             db.Practice.GstMode == GstMode.Regular ? exp.Sum(e => e.GstPaid) : 0,
             Money.Round(composition * db.Practice.CompositionRate / 100m),
-            inv.Where(i => i.IncomeSourceId != null).Sum(i => i.Taxable) + other.Sum(e => e.Amount));
+            inv.Where(i => Income.KindOf(db, i) != null).Sum(i => i.Taxable) + other.Sum(e => e.Amount));
     }
 
     /// <summary>
@@ -237,7 +266,8 @@ public static class Reports
     /// for a composition taxpayer.
     /// </summary>
     public static decimal Turnover(Database db, int fy) =>
-        db.Invoices.Where(i => i.Status == InvoiceStatus.Issued && Billing.FinancialYear(i.Date) == fy).Sum(i => i.Taxable)
+        db.Invoices.Where(i => i.Status == InvoiceStatus.Issued && Billing.FinancialYear(i.Date) == fy
+                && !(db.Practice.GstMode == GstMode.Composition && Income.KindOf(db, i) == IncomeKind.Interest)).Sum(i => i.Taxable)
         - CreditNotes.Live(db).Where(n => Billing.FinancialYear(n.Date) == fy).Sum(n => n.Taxable)
         + db.Incomes.Where(e => Billing.FinancialYear(e.Date) == fy
                 && !(db.Practice.GstMode == GstMode.Composition && db.Source(e.SourceId)?.Kind == IncomeKind.Interest))

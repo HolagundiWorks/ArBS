@@ -106,7 +106,7 @@ public static class GstReturns
     public static (decimal Exempt, decimal Total) Turnover(Database db, Period period)
     {
         var r = Build(db, period);
-        var interest = r.All.Where(i => i.Supply == Supply.Exempt && db.Source(i.IncomeSourceId)?.Kind == IncomeKind.Interest).Sum(i => i.Taxable)
+        var interest = r.All.Where(i => i.Supply == Supply.Exempt && Income.KindOf(db, i) == IncomeKind.Interest).Sum(i => i.Taxable)
             + r.Unbilled.Where(x => x.Entry.Supply == Supply.Exempt && db.Source(x.Entry.SourceId)?.Kind == IncomeKind.Interest).Sum(x => x.Entry.Amount);
         var exempt = Math.Max(0, r.Exempt.Sum(x => x.Value) - interest + r.OnClient);
         return (exempt, r.OutwardValue + r.ZeroValue + exempt);

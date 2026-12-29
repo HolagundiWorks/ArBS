@@ -56,13 +56,13 @@ public record ClientImport(List<Client> Clients, List<string> Skipped, List<stri
 public static class Clients
 {
     public static readonly string[] Columns =
-        ["Name", "Contact person", "Address", "Town", "PIN code", "State", "Country", "Phone", "Email", "PAN", "GSTIN", "TAN"];
+        ["Name", "Type of income", "HSN/SAC", "Contact person", "Address", "Town", "PIN code", "State", "Country", "Phone", "Email", "PAN", "GSTIN", "TAN"];
 
     /// <summary>The format to fill in, with one example row.</summary>
     public static IEnumerable<string[]> Template() =>
     [
         Columns,
-        ["Example Client (delete this row)", "A. Person", "12 Example Road", "Hosapete", "583201", "Karnataka", "", "9000000000", "client@example.com", "", "", ""],
+        ["Example Client (delete this row)", "Professional fees", "", "A. Person", "12 Example Road", "Hosapete", "583201", "Karnataka", "", "9000000000", "client@example.com", "", "", ""],
     ];
 
     /// <summary>Nothing is added until <see cref="Apply"/>; any error rejects the whole file.</summary>
@@ -96,8 +96,23 @@ public static class Clients
             if (code is null) { result.Errors.Add($"{at}: \"{state}\" is not a State. Write its name, such as Karnataka, or its GST code, such as 29."); continue; }
             if (Compliance.CheckGstin(gstin, code) is { } wrong) { result.Errors.Add($"{at}: {wrong}"); continue; }
 
+            var type = Get("Type of income");
+            var kind = Array.FindIndex(Income.KindNames, k => k.Equals(type, StringComparison.OrdinalIgnoreCase));
+            if (kind < 0 && type.Length > 0 && !type.Equals(Income.Professional, StringComparison.OrdinalIgnoreCase))
+            {
+                result.Errors.Add($"{at}: \"{type}\" is not a type of income. Use {Income.Professional}, {string.Join(", ", Income.KindNames)}.");
+                continue;
+            }
+            var sac = Get("HSN/SAC");
+            if (sac.Length > 0 && !(sac.Length is >= 4 and <= 8 && sac.All(char.IsAsciiDigit)))
+            {
+                result.Errors.Add($"{at}: the HSN/SAC code is 4 to 8 digits.");
+                continue;
+            }
+
             result.Clients.Add(new Client
             {
+                IncomeType = kind < 0 ? null : (IncomeKind)kind, Sac = sac,
                 Name = name, ContactPerson = Get("Contact person"), Address = Get("Address"), City = Get("Town"), Pin = Get("PIN code"),
                 StateCode = code, Country = Get("Country"), Phone = Get("Phone"), Email = Get("Email"),
                 Pan = Get("PAN").ToUpperInvariant(), Gstin = gstin, Tan = Get("TAN").ToUpperInvariant(),

@@ -43,7 +43,7 @@ public static class CreditNotes
         var share = value / bill.Taxable;
         var note = new Invoice
         {
-            Date = date, CreditFor = bill.Id, ClientId = bill.ClientId, ProjectId = bill.ProjectId, IncomeSourceId = bill.IncomeSourceId,
+            Date = date, CreditFor = bill.Id, ClientId = bill.ClientId, ProjectId = bill.ProjectId, IncomeSourceId = bill.IncomeSourceId, Kind = bill.Kind,
             Supply = bill.Supply, Sac = bill.Sac, Notes = reason.Trim(), GstMode = bill.GstMode, GstRate = bill.GstRate, PlaceOfSupply = bill.PlaceOfSupply,
             Taxable = value, Cgst = Money.Round(bill.Cgst * share), Sgst = Money.Round(bill.Sgst * share), Igst = Money.Round(bill.Igst * share),
         };
@@ -62,7 +62,7 @@ public static class CreditNotes
     /// <summary>The note with its amounts below zero, for adding into totals.</summary>
     public static Invoice Negated(Invoice n) => new()
     {
-        Id = n.Id, Number = n.Number, Date = n.Date, ClientId = n.ClientId, ProjectId = n.ProjectId, IncomeSourceId = n.IncomeSourceId,
+        Id = n.Id, Number = n.Number, Date = n.Date, ClientId = n.ClientId, ProjectId = n.ProjectId, IncomeSourceId = n.IncomeSourceId, Kind = n.Kind,
         Supply = n.Supply, Sac = n.Sac, GstMode = n.GstMode, GstRate = n.GstRate, PlaceOfSupply = n.PlaceOfSupply, CreditFor = n.CreditFor,
         WithTax = n.WithTax, NoTaxAdjust = n.NoTaxAdjust, Taxable = -n.Taxable, Cgst = -n.Cgst, Sgst = -n.Sgst, Igst = -n.Igst, RoundOff = -n.RoundOff, Total = -n.Total,
     };

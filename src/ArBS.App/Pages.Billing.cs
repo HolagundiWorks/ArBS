@@ -9,9 +9,9 @@ namespace ArBS;
 public partial class MainWindow
 {
     private UIElement BillingPage() => new ListView<Invoice>(
-            ["Number", "Date", "Client", "Project", "Type", ">Total (₹)", ">Due (₹)", "Status"],
+            ["Number", "Date", "Client", "Project or source", "Type of income", "Bill type", ">Total (₹)", ">Due (₹)", "Status"],
             () => Db.Invoices.OrderByDescending(i => i.Date).ThenByDescending(i => i.Number),
-            i => [i.Number, Day(i.Date), ClientName(i.ClientId), Db.Source(i.IncomeSourceId)?.Name ?? ProjectName(i.ProjectId), Documents.Title(i),
+            i => [i.Number, Day(i.Date), ClientName(i.ClientId), Db.Source(i.IncomeSourceId)?.Name ?? ProjectName(i.ProjectId), Income.TypeOf(Db, i), Documents.Title(i),
                 Money.Format(i.Total), Money.Format(Billing.Outstanding(Db, i)),
                 i.Status == InvoiceStatus.Cancelled ? "Cancelled" : Billing.Outstanding(Db, i) <= 0 ? "Paid" : "Unpaid"])
         .Button("New invoice", () => NewInvoice(null, billStage: false))
@@ -27,11 +27,11 @@ public partial class MainWindow
         .Button("Export bills CSV", () => ExportCsv("bills", Bills.Export(Db)))
         .Button("Blank CSV to fill in", () => ExportCsv("bills-template", Bills.Template()))
         .Button("Export register", () => ExportCsv("invoices",
-            new[] { new[] { "Number", "Date", "Client", "GSTIN", "Place of supply", "Type", "Taxable", "Non taxable", "CGST", "SGST", "IGST", "Round off", "Total", "Status" } }
+            new[] { new[] { "Number", "Date", "Client", "GSTIN", "Place of supply", "Type of income", "HSN/SAC", "Bill type", "Taxable", "Non taxable", "CGST", "SGST", "IGST", "Round off", "Total", "Status" } }
                 .Concat(Db.Invoices.OrderBy(i => i.Date).Select(i => new[]
                 {
                     i.Number, Day(i.Date), ClientName(i.ClientId), Db.Client(i.ClientId)?.Gstin ?? "", States.Name(i.PlaceOfSupply),
-                    Documents.Title(i), i.Taxable.ToString("0.00"), i.NonTaxable.ToString("0.00"), i.Cgst.ToString("0.00"),
+                    Income.TypeOf(Db, i), GstReturns.SacOf(Db, i.Sac, i.IncomeSourceId), Documents.Title(i), i.Taxable.ToString("0.00"), i.NonTaxable.ToString("0.00"), i.Cgst.ToString("0.00"),
                     i.Sgst.ToString("0.00"), i.Igst.ToString("0.00"), i.RoundOff.ToString("0.00"), i.Total.ToString("0.00"), i.Status.ToString(),
                 }))))
         .OnOpen(ViewInvoice);
@@ -104,7 +104,7 @@ public partial class MainWindow
             if (reason.Text.Trim().Length == 0) return "Give the reason.";
             var draft = new Invoice
             {
-                Date = day, ClientId = bill.ClientId, ProjectId = bill.ProjectId, IncomeSourceId = bill.IncomeSourceId, Supply = bill.Supply, Sac = bill.Sac,
+                Date = day, ClientId = bill.ClientId, ProjectId = bill.ProjectId, IncomeSourceId = bill.IncomeSourceId, Kind = bill.Kind, Supply = bill.Supply, Sac = bill.Sac,
                 DebitFor = bill.Id, Lines = [new InvoiceLine { Description = reason.Text.Trim(), Amount = Money.Round(amount) }],
             };
             var error = Billing.Issue(Db, draft);
@@ -184,9 +184,10 @@ public partial class MainWindow
             inv.ProjectId = Chosen()?.Id;
             inv.ClientId = Form.Picked<Client>(client)?.Id ?? "";
             var pos = Billing.PlaceOfSupply(Db, inv);
-            var t = Billing.Calculate(Db.Practice.GstMode, Db.Practice.GstRate, pos != Db.Practice.StateCode, inv.Lines);
+            var terms = Billing.ClientTerms(Db, inv);
+            var t = Billing.Calculate(Db.Practice.GstMode, Db.Practice.GstRate, pos != Db.Practice.StateCode, inv.Lines, terms.Supply);
             var gst = t.Igst > 0 ? $"  IGST {Money.Rs(t.Igst)}" : t.Cgst > 0 ? $"  CGST {Money.Rs(t.Cgst)}  SGST {Money.Rs(t.Sgst)}" : "";
-            total.Text = $"{Money.Rs(t.Total)}   (value {Money.Rs(t.Taxable + t.NonTaxable)}{gst})";
+            total.Text = $"{Money.Rs(t.Total)}   (value {Money.Rs(t.Taxable + t.NonTaxable)}{gst})  {Income.TypeName(terms.Kind)}";
         }
 
         void Lines()

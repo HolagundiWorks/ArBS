@@ -8,6 +8,8 @@ The first row names the columns. Their order does not matter and only `Name` is 
 | Column | What to write |
 |--------|---------------|
 | Name | Client's name. Required |
+| Type of income | `Professional fees` (also if blank), `Residential house rent`, `Commercial rent`, `Commission`, `Interest` or `Other income` |
+| HSN/SAC | 4 to 8 digits. Blank: the usual code of the type of income |
 | Contact person | |
 | Address | |
 | Town | Needed for an e-invoice |

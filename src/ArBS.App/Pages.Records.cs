@@ -8,9 +8,10 @@ namespace ArBS;
 public partial class MainWindow
 {
     private UIElement ClientsPage() => new ListView<Client>(
-            ["Name", "Contact", "Phone", "Email", "State", ">Outstanding (₹)"],
+            ["Name", "Contact", "Phone", "Email", "State", "Type of income", "HSN/SAC", ">Outstanding (₹)"],
             () => Db.Clients.OrderBy(c => c.Name),
-            c => [c.Name, c.ContactPerson, c.Phone, c.Email, States.Name(c.StateCode),
+            c => [c.Name, c.ContactPerson, c.Phone, c.Email, States.Name(c.StateCode), Income.TypeName(c.IncomeType),
+                c.Sac.Length > 0 ? c.Sac : Income.CodeFor(Db, c.IncomeType),
                 Money.Format(Db.Invoices.Where(i => i.ClientId == c.Id).Sum(i => Billing.Outstanding(Db, i)))])
         .Button("New client", () => EditClient(null))
         .ButtonOn("Edit", c => EditClient(c))
@@ -40,6 +41,11 @@ public partial class MainWindow
         var c = existing ?? new Client { StateCode = Db.Practice.StateCode };
         var f = new Form(existing is null ? "New client" : "Edit client");
         var name = f.Text("Name", c.Name);
+        var types = Income.KindNames.Prepend(Income.Professional).ToArray();
+        var type = f.Pick("Type of income", types, Income.TypeName(c.IncomeType));
+        IncomeKind? Kind() => Array.IndexOf(types, Form.Picked<string>(type)) is var i and > 0 ? (IncomeKind)(i - 1) : null;
+        var sac = f.Text("HSN/SAC", c.Sac.Length > 0 ? c.Sac : Income.CodeFor(Db, c.IncomeType));
+        type.SelectionChanged += (_, _) => sac.Text = Income.CodeFor(Db, Kind());
         var contact = f.Text("Contact person", c.ContactPerson);
         var address = f.Text("Address", c.Address, 3);
         var phone = f.Text("Phone", c.Phone);
@@ -66,6 +72,9 @@ public partial class MainWindow
             c.StateCode = Form.Picked<string>(state) ?? c.StateCode;
             c.Country = country.Text.Trim();
             (c.City, c.Pin) = (city.Text.Trim(), pin.Text.Trim());
+            c.IncomeType = Kind();
+            // The usual code is not stored, so that it follows Settings.
+            c.Sac = sac.Text.Trim() == Income.CodeFor(Db, c.IncomeType) ? "" : sac.Text.Trim();
             if (existing is null) Db.Clients.Add(c);
             return null;
         };

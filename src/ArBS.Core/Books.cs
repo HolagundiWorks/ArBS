@@ -100,12 +100,12 @@ public static class Books
                 .Select(p => new Posting(p.Account, Math.Max(p.Amount, 0), Math.Max(-p.Amount, 0))).ToList();
             if (postings.Count > 0) all.Add(new Voucher(date.Date, type, reference, narration, postings));
         }
-        string IncomeHead(string? source) => db.Source(source) is { } s ? Income.Name(s.Kind) : Fees;
+        string IncomeHead(IncomeKind? kind) => kind is { } k ? Income.Name(k) : Fees;
         string ClientName(string? id) => db.Client(id)?.Name ?? "";
 
         void Sale(Invoice i, string type, int sign) =>
             Add(i.Date, type, i.Number, ClientName(i.ClientId),
-                (Debtors, sign * i.Total), (IncomeHead(i.IncomeSourceId), -sign * (i.NoTaxAdjust ? i.Taxable + i.Cgst + i.Sgst + i.Igst : i.Taxable)), (Recovered, -sign * i.NonTaxable),
+                (Debtors, sign * i.Total), (IncomeHead(Income.KindOf(db, i)), -sign * (i.NoTaxAdjust ? i.Taxable + i.Cgst + i.Sgst + i.Igst : i.Taxable)), (Recovered, -sign * i.NonTaxable),
                 ("Output CGST", i.NoTaxAdjust ? 0 : -sign * i.Cgst), ("Output SGST", i.NoTaxAdjust ? 0 : -sign * i.Sgst), ("Output IGST", i.NoTaxAdjust ? 0 : -sign * i.Igst), ("Round off", -sign * i.RoundOff));
 
         if (!cashBasis)
@@ -127,7 +127,7 @@ public static class Books
                 decimal Share(decimal part) => Money.Round(part * got / bill.Total);
                 var (other, cg, sg, ig) = (Share(bill.NonTaxable), Share(bill.Cgst), Share(bill.Sgst), Share(bill.Igst));
                 Add(r.Date, "Receipt", r.Voucher.Length > 0 ? r.Voucher : bill.Number, ClientName(bill.ClientId),
-                    (money, r.Amount), ("TDS receivable", r.Tds), ("GST TDS receivable", r.GstTds), (IncomeHead(bill.IncomeSourceId), -(got - other - cg - sg - ig)),
+                    (money, r.Amount), ("TDS receivable", r.Tds), ("GST TDS receivable", r.GstTds), (IncomeHead(Income.KindOf(db, bill)), -(got - other - cg - sg - ig)),
                     (Recovered, -other), ("Output CGST", -cg), ("Output SGST", -sg), ("Output IGST", -ig));
             }
         }
@@ -148,7 +148,7 @@ public static class Books
         }
         foreach (var e in db.Incomes)
             Add(e.Date, "Receipt", e.Voucher.Length > 0 ? e.Voucher : e.Reference, db.Source(e.SourceId)?.Name ?? "",
-                (Through(matched, e.Id, e.Mode), e.Net), ("TDS receivable", e.Tds), (IncomeHead(e.SourceId), -e.Amount));
+                (Through(matched, e.Id, e.Mode), e.Net), ("TDS receivable", e.Tds), (IncomeHead(db.Source(e.SourceId)?.Kind), -e.Amount));
 
         var linked = db.Salaries.Select(s => s.ExpenseId).Concat(db.ConsultantFees.Select(f => f.ExpenseId)).Where(id => id.Length > 0).ToHashSet();
         foreach (var e in db.Expenses.Where(e => !linked.Contains(e.Id)))
@@ -379,7 +379,7 @@ public static class Books
     /// <summary>Professional receipts and the share in cash, on which presumptive tax and audit limits turn.</summary>
     public static (decimal Total, decimal InCash) GrossReceipts(Database db, int fy)
     {
-        var fees = db.Receipts.Where(r => Billing.FinancialYear(r.Date) == fy && r.Mode != AdvanceMode && db.Invoice(r.InvoiceId)?.IncomeSourceId is null)
+        var fees = db.Receipts.Where(r => Billing.FinancialYear(r.Date) == fy && r.Mode != AdvanceMode && db.Invoice(r.InvoiceId) is var billed && (billed is null || Income.KindOf(db, billed) is null))
             .Select(r => (r.Mode, Value: r.Amount + r.Tds + r.GstTds))
             .Concat(db.Advances.Where(a => Billing.FinancialYear(a.Date) == fy && a.RefundedOn is null).Select(a => (a.Mode, Value: a.Amount)))
             .Concat(db.Incomes.Where(e => Billing.FinancialYear(e.Date) == fy && db.Source(e.SourceId)?.Kind == IncomeKind.Commission).Select(e => (e.Mode, Value: e.Amount)))

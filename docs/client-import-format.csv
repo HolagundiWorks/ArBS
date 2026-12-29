@@ -1,2 +1,2 @@
-﻿Name,Contact person,Address,Town,PIN code,State,Country,Phone,Email,PAN,GSTIN,TAN
-Example Client (delete this row),A. Person,12 Example Road,Hosapete,583201,Karnataka,,9000000000,client@example.com,,,
+﻿Name,Type of income,HSN/SAC,Contact person,Address,Town,PIN code,State,Country,Phone,Email,PAN,GSTIN,TAN
+Example Client (delete this row),Professional fees,,A. Person,12 Example Road,Hosapete,583201,Karnataka,,9000000000,client@example.com,,,

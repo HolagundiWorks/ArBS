@@ -73,7 +73,7 @@ Billing.Issue(fmt, ti);
 var taxText = Documents.Invoice(fmt, ti);
 Check("tax invoice has SAC, CGST and SGST columns and reverse charge", taxText.Contains("SAC") && taxText.Contains("CGST 9%") && taxText.Contains("reverse charge"));
 var unreg = Documents.Invoice(none, n);
-Check("non-GST bill is on the letterhead", unreg.Contains("# Studio Demo") && unreg.Contains("Yours faithfully") && !unreg.Contains("SAC"));
+Check("non-GST bill is on the letterhead", unreg.Contains("# Studio Demo") && unreg.Contains("Yours faithfully") && unreg.Contains("HSN/SAC") && unreg.Contains("Type of income: Professional fees") && !unreg.Contains("CGST"));
 Check("composition bill has its own format", text.Contains("Details of recipient") && !text.Contains("Yours faithfully") && !text.Contains("CGST"));
 none.Practice.Letterhead = LetterheadStyle.PrePrinted;
 Check("pre-printed paper leaves space instead of a heading", Documents.Invoice(none, n) is var blank && blank.Contains("@space 40") && !blank.Contains("# Studio Demo"));

@@ -19,7 +19,6 @@ public static partial class Documents
         inv.GstMode == GstMode.Regular && inv.Supply == Supply.Exempt ? "BILL OF SUPPLY"
         : inv.DebitFor != null ? "DEBIT NOTE" : InvoiceTitle(inv.GstMode);
 
-    private static string SacOf(Practice p, Invoice inv) => inv.Sac.Length > 0 ? inv.Sac : p.Sac;
 
     private static void ReverseCharge(StringBuilder sb, Invoice inv)
     {
@@ -95,7 +94,7 @@ public static partial class Documents
         sb.AppendLine($"|! Details of recipient | {(source is null ? "Project" : Income.Name(source.Kind))} |");
         Row(sb, c.Name, source?.Name ?? prj?.Title ?? "-");
         Row(sb, OneLine(c.Address), OneLine(source?.Address ?? prj?.SiteAddress ?? ""));
-        Row(sb, "GSTIN: " + (c.Gstin.Length > 0 ? c.Gstin : "Unregistered"), "");
+        Row(sb, "GSTIN: " + (c.Gstin.Length > 0 ? c.Gstin : "Unregistered"), "Type of income: " + Income.TypeOf(db, inv));
         Row(sb, c.Country.Length > 0 ? "Country: " + c.Country : "State: " + State(c.StateCode), "");
         sb.AppendLine();
         if (inv.Irn.Length > 0)
@@ -119,8 +118,8 @@ public static partial class Documents
         sb.AppendLine("@grid");
         sb.AppendLine(inter ? "@cols 1,7,2,3,3,3" : "@cols 1,6,2,3,2.5,2.5,3");
         sb.AppendLine(inter
-            ? $"|! No. | Description of service | SAC | Value (₹) | IGST {inv.GstRate:0.##}% | Amount (₹) |"
-            : $"|! No. | Description of service | SAC | Value (₹) | CGST {half:0.##}% | SGST {half:0.##}% | Amount (₹) |");
+            ? $"|! No. | Description of service | HSN/SAC | Value (₹) | IGST {inv.GstRate:0.##}% | Amount (₹) |"
+            : $"|! No. | Description of service | HSN/SAC | Value (₹) | CGST {half:0.##}% | SGST {half:0.##}% | Amount (₹) |");
         var n = 1;
         decimal cgstLeft = inv.Cgst, sgstLeft = inv.Sgst, igstLeft = inv.Igst;
         var lastTaxed = inv.Lines.FindLastIndex(l => !l.PureAgent);
@@ -137,13 +136,13 @@ public static partial class Documents
             if (inter)
             {
                 var ig = Share(inv.GstRate, ref igstLeft);
-                Row(sb, (n++).ToString(), Describe(l), SacOf(p, inv), Money.Format(l.Amount), Money.Format(ig), Money.Format(l.Amount + ig));
+                Row(sb, (n++).ToString(), Describe(l), GstReturns.SacOf(db, inv.Sac, inv.IncomeSourceId), Money.Format(l.Amount), Money.Format(ig), Money.Format(l.Amount + ig));
             }
             else
             {
                 var cg = Share(half, ref cgstLeft);
                 var sg = Share(half, ref sgstLeft);
-                Row(sb, (n++).ToString(), Describe(l), SacOf(p, inv), Money.Format(l.Amount), Money.Format(cg), Money.Format(sg), Money.Format(l.Amount + cg + sg));
+                Row(sb, (n++).ToString(), Describe(l), GstReturns.SacOf(db, inv.Sac, inv.IncomeSourceId), Money.Format(l.Amount), Money.Format(cg), Money.Format(sg), Money.Format(l.Amount + cg + sg));
             }
         }
         sb.AppendLine();
@@ -176,9 +175,9 @@ public static partial class Documents
             ? "Composition taxable person, not eligible to collect tax on supplies." : "Exempt supply");
         sb.AppendLine("@grid");
         sb.AppendLine("@cols 1,8,2,3");
-        sb.AppendLine("|! No. | Description of service | SAC | Value (₹) |");
+        sb.AppendLine("|! No. | Description of service | HSN/SAC | Value (₹) |");
         var n = 1;
-        foreach (var l in inv.Lines) Row(sb, (n++).ToString(), Describe(l), SacOf(p, inv), Money.Format(l.Amount));
+        foreach (var l in inv.Lines) Row(sb, (n++).ToString(), Describe(l), GstReturns.SacOf(db, inv.Sac, inv.IncomeSourceId), Money.Format(l.Amount));
         if (inv.RoundOff != 0) Row(sb, "", "Round off", "", Money.Format(inv.RoundOff));
         sb.AppendLine($"|! | Total | | {Money.Format(inv.Total)} |");
         sb.AppendLine();
@@ -238,8 +237,8 @@ public static partial class Documents
         sb.AppendLine("## INVOICE" + Cancelled(inv));
         Addressed(sb, db, inv, "Invoice no: ");
         sb.AppendLine("Dear Sir/Madam,");
-        sb.AppendLine("Kindly arrange payment of the following" + (inv.IncomeSourceId is null ? " towards professional services." : "."));
-        Particulars(sb, inv);
+        sb.AppendLine("Kindly arrange payment of the following" + (Income.KindOf(db, inv) is null ? " towards professional services." : "."));
+        Particulars(sb, db, inv);
         Payment(sb, db, inv);
         sb.AppendLine("Not registered under GST; no tax is charged.");
         ReverseCharge(sb, inv);
@@ -255,7 +254,7 @@ public static partial class Documents
         sb.AppendLine("## PROFORMA INVOICE");
         Addressed(sb, db, inv, "Proforma no: ");
         sb.AppendLine("This is not a tax invoice or a bill. The invoice will be issued when the payment is received or the service is billed.");
-        Particulars(sb, inv);
+        Particulars(sb, db, inv);
         Payment(sb, db, inv);
         if (inv.GstMode == GstMode.Regular) sb.AppendLine("GST is shown at the present rate; the tax invoice will carry the rate on its date of issue.");
         if (inv.GstMode == GstMode.Composition) sb.AppendLine("Composition taxable person, not eligible to collect tax on supplies.");
@@ -269,26 +268,27 @@ public static partial class Documents
         sb.AppendLine("@cols 3,2");
         Row(sb, "To: " + c.Name, numberLabel + inv.Number);
         Row(sb, OneLine(c.Address), "Date: " + inv.Date.ToString("dd-MM-yyyy"));
+        Row(sb, "", "Type of income: " + Income.TypeOf(db, inv));
         if (inv.GstMode != GstMode.Unregistered && c.Gstin.Length > 0) Row(sb, "GSTIN " + c.Gstin, "");
         sb.AppendLine();
         if (db.Project(inv.ProjectId) is { } prj)
             sb.AppendLine($"Subject: Professional fee for {prj.Title}" + (prj.SiteAddress.Length > 0 ? ", " + OneLine(prj.SiteAddress) : ""));
     }
 
-    private static void Particulars(StringBuilder sb, Invoice inv)
+    private static void Particulars(StringBuilder sb, Database db, Invoice inv)
     {
-        sb.AppendLine("@cols 1,8,3");
-        sb.AppendLine("|! No. | Particulars | Amount (₹) |");
+        sb.AppendLine("@cols 1,7,2,3");
+        sb.AppendLine("|! No. | Particulars | HSN/SAC | Amount (₹) |");
         var n = 1;
-        foreach (var l in inv.Lines) Row(sb, (n++).ToString(), Describe(l), Money.Format(l.Amount));
-        if (inv.Igst > 0) Row(sb, "", $"IGST @ {inv.GstRate:0.##}%", Money.Format(inv.Igst));
+        foreach (var l in inv.Lines) Row(sb, (n++).ToString(), Describe(l), GstReturns.SacOf(db, inv.Sac, inv.IncomeSourceId), Money.Format(l.Amount));
+        if (inv.Igst > 0) Row(sb, "", $"IGST @ {inv.GstRate:0.##}%", "", Money.Format(inv.Igst));
         if (inv.Cgst > 0)
         {
-            Row(sb, "", $"CGST @ {inv.GstRate / 2:0.##}%", Money.Format(inv.Cgst));
-            Row(sb, "", $"SGST @ {inv.GstRate / 2:0.##}%", Money.Format(inv.Sgst));
+            Row(sb, "", $"CGST @ {inv.GstRate / 2:0.##}%", "", Money.Format(inv.Cgst));
+            Row(sb, "", $"SGST @ {inv.GstRate / 2:0.##}%", "", Money.Format(inv.Sgst));
         }
-        if (inv.RoundOff != 0) Row(sb, "", "Round off", Money.Format(inv.RoundOff));
-        sb.AppendLine($"|! | Total | {Money.Format(inv.Total)} |");
+        if (inv.RoundOff != 0) Row(sb, "", "Round off", "", Money.Format(inv.RoundOff));
+        sb.AppendLine($"|! | Total | | {Money.Format(inv.Total)} |");
         sb.AppendLine();
     }
 

@@ -727,6 +727,29 @@ internal static class Extreme
             finally { Directory.Delete(folder, true); }
         });
 
+        Try("client's type of income sets the code, tax and books of its bills, not of project bills or old ones", () =>
+        {
+            Gst(out var db);
+            var client = db.Client("c")!;
+            var old = To(db, "c", 1000);
+            client.IncomeType = IncomeKind.CommercialRent;
+            var rent = To(db, "c", 1000);
+            if (rent is not { Kind: IncomeKind.CommercialRent, Sac: "997212", Supply: Supply.Taxable }) return false;
+            if (old.Kind != null || Income.TypeOf(db, old) != "Professional fees" || Income.TypeOf(db, rent) != "Commercial rent") return false;
+            var doc = Documents.Invoice(db, rent);
+            if (!doc.Contains("997212") || !doc.Contains("Type of income: Commercial rent")) return false;
+            // A code typed on the client wins over the usual one.
+            client.Sac = "997219";
+            if (To(db, "c", 500).Sac != "997219") return false;
+            client.Sac = ""; client.IncomeType = IncomeKind.ResidentialRent; client.Gstin = "";
+            var home = To(db, "c", 1000);
+            var books = Books.TrialBalance(db, DateTime.Today);
+            if (home is not { Supply: Supply.Exempt, Cgst: 0, Sac: "997211" }) return false;
+            var read = Clients.Read(new Database(), [["Name", "Type of income", "HSN/SAC"], ["A", "commercial rent", ""], ["B", "Salary", ""], ["C", "", "99x"]]);
+            return books.Contains("Commercial rent") && books.Contains("Residential house rent") && read.Errors.Count == 2 && read.Clients is [{ IncomeType: IncomeKind.CommercialRent }]
+                && Income.Rows(db, Billing.FinancialYear(home.Date)).Any(r => r.Head == "Residential house rent");
+        });
+
         Console.WriteLine($"Extreme cases: {cases - failures} of {cases} passed.");
         return failures;
     }

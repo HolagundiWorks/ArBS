@@ -60,6 +60,10 @@ public class Client : Entity
     /// <summary>Town and PIN code, which an e-invoice needs.</summary>
     public string City { get; set; } = "";
     public string Pin { get; set; } = "";
+    /// <summary>What this client pays for; null is professional fees.</summary>
+    public IncomeKind? IncomeType { get; set; }
+    /// <summary>The HSN/SAC code for this client's bills; blank takes the usual code of the type of income.</summary>
+    public string Sac { get; set; } = "";
 }
 
 public class Project : Entity
@@ -117,6 +121,8 @@ public class Invoice : Entity
     public string? DebitFor { get; set; }
     /// <summary>Set on a bill for rent, commission or other income.</summary>
     public string? IncomeSourceId { get; set; }
+    /// <summary>The type of income taken from the client when the bill was issued, where it has no income source.</summary>
+    public IncomeKind? Kind { get; set; }
     public Supply Supply { get; set; }
     /// <summary>Blank means the practice's own SAC.</summary>
     public string Sac { get; set; } = "";

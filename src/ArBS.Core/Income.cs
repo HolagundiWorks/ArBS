@@ -68,6 +68,20 @@ public static class Income
 
     public static string Name(IncomeKind kind) => KindNames[(int)kind];
 
+    /// <summary>What kind of income a bill is for.</summary>
+    public static string TypeOf(Database db, Invoice bill) => TypeName(KindOf(db, bill));
+
+    /// <summary>The bill's income source says; failing that, what was taken from the client. Null is professional fees.</summary>
+    public static IncomeKind? KindOf(Database db, Invoice bill) => db.Source(bill.IncomeSourceId)?.Kind ?? bill.Kind;
+
+    public static string TypeName(IncomeKind? kind) => kind is { } k ? Name(k) : Professional;
+
+    public const string Professional = "Professional fees";
+
+    /// <summary>The usual HSN/SAC code of a type of income.</summary>
+    public static string CodeFor(Database db, IncomeKind? kind) =>
+        kind is { } k && DefaultSac(k) is { Length: > 0 } code ? code : db.Practice.Sac;
+
     /// <summary>Services carry SAC codes (chapter 99), which stand where goods carry HSN.</summary>
     public static string DefaultSac(IncomeKind kind) => kind switch
     {
@@ -139,7 +153,7 @@ public static class Income
         {
             var source = db.Source(i.IncomeSourceId);
             var receipts = db.Receipts.Where(r => r.InvoiceId == i.Id).ToList();
-            rows.Add(new IncomeRow(i.Date, source is null ? "Professional fees" : Name(source.Kind),
+            rows.Add(new IncomeRow(i.Date, TypeOf(db, i),
                 source?.Name ?? db.Project(i.ProjectId)?.Title ?? "", db.Client(i.ClientId)?.Name ?? "",
                 i.Sac.Length > 0 ? i.Sac : db.Practice.Sac, i.Number, i.Supply, i.Taxable + i.NonTaxable,
                 i.Cgst + i.Sgst + i.Igst, i.RcmTax, receipts.Sum(r => r.Tds), receipts.Sum(r => r.Amount)));

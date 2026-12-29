@@ -47,7 +47,7 @@ public static class TdsReport
             var source = db.Source(inv.IncomeSourceId);
             // 26AS shows the value on which tax was deducted, which leaves out GST.
             var share = inv.Total == 0 ? 1 : (inv.Taxable + inv.NonTaxable) / inv.Total;
-            list.Add(new TdsEntry(Key(db, inv.ClientId, source), r.Date, Nature(source?.Kind), inv.Number, Money.Round((r.Amount + r.Tds + r.GstTds) * share), r.Tds));
+            list.Add(new TdsEntry(Key(db, inv.ClientId, source), r.Date, Nature(Income.KindOf(db, inv)), inv.Number, Money.Round((r.Amount + r.Tds + r.GstTds) * share), r.Tds));
         }
         foreach (var e in db.Incomes.Where(e => e.Tds > 0 && Billing.FinancialYear(e.Date) == fy))
         {
