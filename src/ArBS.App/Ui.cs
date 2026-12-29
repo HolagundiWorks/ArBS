@@ -298,7 +298,7 @@ public static class Printing
         var doc = new FlowDocument
         {
             FontFamily = (FontFamily)Application.Current.FindResource("AppFont"), FontSize = 12.5, PageWidth = 794, PageHeight = 1123,
-            PagePadding = new Thickness(56, 36, 56, Footer.Read(markup).Height), ColumnWidth = 794, TextAlignment = TextAlignment.Left,
+            PagePadding = new Thickness(Left(markup), 36, Right(markup), Footer.Read(markup).Height), ColumnWidth = 794, TextAlignment = TextAlignment.Left,
             Background = Brushes.White, Foreground = (Brush)Application.Current.FindResource("Text"),
         };
         var rule = (Brush)Application.Current.FindResource("Border");
@@ -306,6 +306,10 @@ public static class Printing
         var stated = markup.Replace("\r", "").Split('\n').FirstOrDefault(l => l.StartsWith("@colour ") && LetterDesign.IsColour(l[8..]))?[8..];
         var accent = stated is null ? (Color?)null : Theme.Parse(stated);
         var shade = accent is { } a ? new SolidColorBrush(Theme.Mix(a, Colors.White, 0.86)) : (Brush)Application.Current.FindResource("Layer");
+        // The width of the text, narrower beside a side band.
+        var width = 794.0 - Left(markup) - Right(markup);
+        var plain = markup.Contains("\n@template ") || markup.StartsWith("@template ");
+        TableCell? column = null;
         double[] widths = [1];
         var grid = false;
         Table? table = null;
@@ -323,6 +327,14 @@ public static class Printing
             return p;
         }
 
+        // A picture follows the alignment of the text around it.
+        void Placed(Block block)
+        {
+            if (block is BlockUIContainer { Child: Image picture } && align != TextAlignment.Center)
+                picture.HorizontalAlignment = align == TextAlignment.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            Add(block);
+        }
+
         void Add(Block block)
         {
             if (newPage) { block.BreakPageBefore = true; newPage = false; }
@@ -337,7 +349,7 @@ public static class Printing
                 if (table is null)
                 {
                     table = new Table { CellSpacing = 0, Margin = new Thickness(0, 2, 0, 8) };
-                    if (grid) { table.BorderBrush = rule; table.BorderThickness = new Thickness(0.7, 0.7, 0, 0); }
+                    if (grid && !plain) { table.BorderBrush = rule; table.BorderThickness = new Thickness(0.7, 0.7, 0, 0); }
                     if (widths.Length > 4) table.FontSize = 12;
                     foreach (var w in widths) table.Columns.Add(new TableColumn { Width = new GridLength(w, GridUnitType.Star) });
                     table.RowGroups.Add(new TableRowGroup());
@@ -356,9 +368,11 @@ public static class Printing
                     para.ClearValue(TextElement.FontSizeProperty);
                     row.Cells.Add(new TableCell(para)
                     {
-                        Padding = new Thickness(4, 2, 4, 2),
-                        Background = bold ? shade : null,
-                        BorderThickness = new Thickness(0, 0, grid ? 0.7 : 0, 0.7),
+                        Padding = plain ? new Thickness(4, 3, 4, 3) : new Thickness(4, 2, 4, 2),
+                        Background = bold && !plain ? shade : null,
+                        BorderThickness = plain
+                            ? new Thickness(0, bold ? 1.2 : 0, 0, bold ? 1.2 : 0.7)
+                            : new Thickness(0, 0, grid ? 0.7 : 0, 0.7),
                         // Heading rows are underlined in the accent, like a drawing's title block.
                         BorderBrush = bold ? stroke : rule,
                     });
@@ -370,11 +384,31 @@ public static class Printing
             if (line == "@grid") grid = true;
             else if (line is "@pagebreak" or "@newcopy") newPage = true;
             else if (line.StartsWith("@foot") || line.StartsWith("@watermark ") || line == "@pagenumbers") { }
-            else if (line.StartsWith("@colour ")) { }
+            else if (line.StartsWith("@colour ") || line.StartsWith("@template ") || line.StartsWith("@band")) { }
+            else if (line == "@split" && beside is null)
+            {
+                var split = new Table { CellSpacing = 0, Margin = new Thickness(0, 0, 0, 2) };
+                split.Columns.Add(new TableColumn { Width = new GridLength(width / 2) });
+                split.Columns.Add(new TableColumn { Width = new GridLength(width / 2) });
+                var cells = new TableRow();
+                beside = new TableCell();
+                column = new TableCell();
+                cells.Cells.Add(beside);
+                cells.Cells.Add(column);
+                split.RowGroups.Add(new TableRowGroup());
+                split.RowGroups[0].Rows.Add(cells);
+                Block whole = split;
+                var left = beside;
+                beside = null;
+                Add(whole);
+                beside = left;
+            }
+            else if (line == "@column" && column != null) beside = column;
+            else if (line == "@endsplit") (beside, column) = (null, null);
             else if (line.StartsWith("@align "))
                 align = line[7..] switch { "Left" => TextAlignment.Left, "Right" => TextAlignment.Right, _ => TextAlignment.Center };
             else if (line.StartsWith("@side ") && line.Split(' ', 4) is [_, var where, var tall, var file] && beside is null)
-                beside = Beside(Add, where == "Right", tall, file, imageFolder);
+                beside = Beside(Add, where == "Right", tall, file, imageFolder, width);
             else if (line == "@endside") beside = null;
             else if (line.StartsWith("@cols "))
             {
@@ -387,11 +421,11 @@ public static class Printing
             else if (line.StartsWith("@qr ") && line.Split(' ', 3) is [_, var side, var content] && int.TryParse(side, out var qrMm))
             {
                 // Beside the payment details where they are the text just above, to spare the height.
-                if (doc.Blocks.LastBlock is Paragraph note && beside is null && !newPage) BesideQr(doc, note, content, qrMm);
+                if (doc.Blocks.LastBlock is Paragraph note && beside is null && !newPage) BesideQr(doc, note, content, qrMm, width);
                 else AddQr(Add, content, qrMm);
             }
             else if (line.StartsWith("@image "))
-                AddImage(Add, line[7..], imageFolder);
+                AddImage(Placed, line[7..], imageFolder);
             else if (line.StartsWith("## "))
             {
                 var heading = Para(line[3..], size: 13.5, bold: true, below: 4);
@@ -400,7 +434,7 @@ public static class Printing
             }
             else if (line.StartsWith("# "))
             {
-                var title = Para(line[2..], align, 22, true, 2);
+                var title = Para(line[2..], align, plain ? 24 : 22, true, 2);
                 title.Foreground = ink;
                 Add(title);
             }
@@ -450,11 +484,12 @@ public static class Printing
             { Margin = new Thickness(0, 4, 0, 0) });
     }
 
-    /// <summary>The page's width less its side margins.</summary>
-    private const double TextWidth = 794 - 2 * 56;
+    private static bool Banded(string markup) => markup.Contains("\n@band ") || markup.StartsWith("@band ");
+    private static double Left(string markup) => Banded(markup) ? 216 : 56;
+    private static double Right(string markup) => Banded(markup) ? 44 : 56;
 
     /// <summary>Puts a payment code to the right of the payment details, to keep a bill on one page.</summary>
-    private static void BesideQr(FlowDocument doc, Paragraph last, string content, int mm)
+    private static void BesideQr(FlowDocument doc, Paragraph last, string content, int mm, double width)
     {
         // The details are every paragraph back to the heading above them.
         var details = new List<Block> { last };
@@ -469,7 +504,7 @@ public static class Printing
         AddQr(b => code.Blocks.Add(b), content, mm);
         var table = new Table { CellSpacing = 0, Margin = new Thickness(0, 0, 0, 4) };
         // Both widths are stated: a page table gives a "star" column next to a fixed one almost nothing.
-        table.Columns.Add(new TableColumn { Width = new GridLength(TextWidth - 130) });
+        table.Columns.Add(new TableColumn { Width = new GridLength(width - 130) });
         table.Columns.Add(new TableColumn { Width = new GridLength(130) });
         var row = new TableRow();
         row.Cells.Add(text);
@@ -480,7 +515,7 @@ public static class Printing
     }
 
     /// <summary>A table of two cells: the logo, and the column the header lines go into.</summary>
-    private static TableCell Beside(Action<Block> add, bool right, string height, string file, string folder)
+    private static TableCell Beside(Action<Block> add, bool right, string height, string file, string folder, double width)
     {
         var picture = new TableCell();
         var text = new TableCell();
@@ -488,7 +523,7 @@ public static class Printing
         AddImage(b => picture.Blocks.Add(b), $"{mm} {file}", folder);
         var table = new Table { CellSpacing = 8, Margin = new Thickness(0) };
         var narrow = new GridLength(Math.Clamp(mm, 8, 60) * 96 / 25.4 * 2);
-        var wide = new GridLength(TextWidth - narrow.Value - 24);
+        var wide = new GridLength(width - narrow.Value - 24);
         table.Columns.Add(new TableColumn { Width = right ? wide : narrow });
         table.Columns.Add(new TableColumn { Width = right ? narrow : wide });
         var row = new TableRow();
@@ -501,10 +536,15 @@ public static class Printing
     }
 
     /// <summary>What a document asks to have on every page.</summary>
-    private record Footer(List<string> Lines, TextAlignment Align, bool Rule, Color Colour, bool Numbers, string[] Watermark)
+    private record Footer(List<string> Lines, TextAlignment Align, bool Rule, Color Colour, bool Numbers, string[] Watermark,
+        List<string[]> Columns, List<string> Band, string BandLogo)
     {
+        public double LeftEdge => Band.Count > 0 ? 216 : 56;
+        public double RightEdge => Band.Count > 0 ? 44 : 56;
+
         /// <summary>Room to leave at the foot of the page.</summary>
-        public double Height => Math.Max(44, 40 + Lines.Count * 13 + (Numbers ? 13 : 0) + (Rule && Lines.Count > 0 ? 8 : 0));
+        public double Height => Math.Max(44, 40 + Math.Max(Lines.Count * 13, Columns.Count > 2 ? 58 : Columns.Count > 0 ? 29 : 0)
+            + (Numbers ? 13 : 0) + (Rule && Lines.Count + Columns.Count > 0 ? 8 : 0));
 
         public static Footer Read(string markup)
         {
@@ -515,7 +555,9 @@ public static class Printing
             var align = style[0] switch { "Left" => TextAlignment.Left, "Right" => TextAlignment.Right, _ => TextAlignment.Center };
             return new(all.Where(l => l.StartsWith("@foot ")).Select(l => l[6..]).Distinct().Take(5).ToList(), align,
                 style.Length > 1 && style[1] == "rule", colour, all.Contains("@pagenumbers"),
-                Last("@watermark ").Split(' ', 3));
+                Last("@watermark ").Split(' ', 3),
+                all.Where(l => l.StartsWith("@footcol ")).Select(l => l[9..].Split('|', 2)).Where(x => x.Length == 2).DistinctBy(x => x[0]).ToList(),
+                all.Where(l => l.StartsWith("@band ")).Select(l => l[6..]).Distinct().Take(8).ToList(), Last("@bandlogo "));
         }
     }
 
@@ -563,14 +605,30 @@ public static class Printing
 
     private static void DrawFooter(DrawingContext dc, Footer foot, Rect area, Typeface font, int page, int of)
     {
-        const double edge = 56;
+        var (edge, far) = (foot.LeftEdge, foot.RightEdge);
         var top = area.Height - foot.Height + 6;
         var grey = new SolidColorBrush(Color.FromRgb(0x52, 0x52, 0x52));
-        if (foot.Rule && foot.Lines.Count > 0)
-            dc.DrawRectangle(new SolidColorBrush(foot.Colour), null, new Rect(edge, top, area.Width - 2 * edge, 1));
+        if (foot.Rule && foot.Lines.Count + foot.Columns.Count > 0)
+            dc.DrawRectangle(new SolidColorBrush(foot.Colour), null, new Rect(edge, top, area.Width - edge - far, 1));
         top += 8;
         var number = foot.Numbers ? new FormattedText($"Page {page} of {of}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, 10, grey, 1) : null;
-        var width = area.Width - 2 * edge - (number is null ? 0 : number.Width + 12);
+        var width = area.Width - edge - far - (number is null ? 0 : number.Width + 12);
+        // Two to a row, each under its label, beside a two-tone bar in the accent.
+        if (foot.Columns.Count > 0)
+        {
+            var deep = foot.Columns.Count > 2 ? 54 : 26;
+            dc.DrawRectangle(new SolidColorBrush(foot.Colour), null, new Rect(edge, top, 4, deep / 2.0));
+            dc.DrawRectangle(grey, null, new Rect(edge, top + deep / 2.0, 4, deep / 2.0));
+            for (var i = 0; i < foot.Columns.Count; i++)
+            {
+                var at = new Point(edge + 14 + i % 2 * 280, top + i / 2 * 28);
+                var label = new FormattedText(foot.Columns[i][0], CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, 9, Brushes.Black, 1);
+                label.SetFontWeight(FontWeights.Bold);
+                dc.DrawText(label, at);
+                dc.DrawText(new FormattedText(foot.Columns[i][1], Money.India, FlowDirection.LeftToRight, font, 10, grey, 1)
+                    { MaxTextWidth = 260, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis }, new Point(at.X, at.Y + 12));
+            }
+        }
         var y = top;
         foreach (var line in foot.Lines)
         {
@@ -579,7 +637,7 @@ public static class Printing
             dc.DrawText(text, new Point(edge, y));
             y += 13;
         }
-        if (number != null) dc.DrawText(number, new Point(area.Width - edge - number.Width, area.Height - 32 - number.Height));
+        if (number != null) dc.DrawText(number, new Point(area.Width - far - number.Width, area.Height - 32 - number.Height));
         // "powered by" and the arbs name logo, centred as one.
         var powered = new FormattedText("powered by", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, 9, Brushes.Gray, 1);
         var logo = (ImageSource)Application.Current.FindResource("LogoWord");
@@ -588,6 +646,40 @@ public static class Printing
         var start = (area.Width - powered.Width - 5 - wide) / 2;
         dc.DrawText(powered, new Point(start, area.Height - 25));
         dc.DrawImage(logo, new Rect(start + powered.Width + 5, area.Height - 26, wide, tall));
+    }
+
+    /// <summary>The side band: an accent block with the logo and name, the contacts under it, and a rule to the foot.</summary>
+    private static void DrawBand(DrawingContext dc, Footer foot, Rect area, Typeface font)
+    {
+        if (foot.Band.Count == 0) return;
+        const double left = 36, wide = 150, centre = left + wide / 2;
+        var accent = new SolidColorBrush(foot.Colour);
+        var on = new SolidColorBrush(Theme.On(foot.Colour));
+        FormattedText Line(string text, double size, Brush ink) => new(text, Money.India, FlowDirection.LeftToRight, font, size, ink, 1)
+            { MaxTextWidth = wide - 12, MaxLineCount = 3, TextAlignment = TextAlignment.Center, Trimming = TextTrimming.CharacterEllipsis };
+        dc.DrawRectangle(accent, null, new Rect(left, 0, wide, 270));
+        var y = 60.0;
+        if (foot.BandLogo.Length > 0 && Picture(System.IO.Path.Combine(ImageFolder, System.IO.Path.GetFileName(foot.BandLogo))) is { } image)
+        {
+            var scale = Math.Min(90 / image.Width, 90 / image.Height);
+            var (w, h) = (image.Width * scale, image.Height * scale);
+            // A white plate, so that a logo in the accent colour still shows.
+            dc.DrawRoundedRectangle(Brushes.White, null, new Rect(centre - w / 2 - 8, y - 8, w + 16, h + 16), 8, 8);
+            dc.DrawImage(image, new Rect(centre - w / 2, y, w, h));
+            y += h + 24;
+        }
+        var name = Line(foot.Band[0], 15, on);
+        name.SetFontWeight(FontWeights.Bold);
+        dc.DrawText(name, new Point(left + 6, y));
+        y = 290;
+        var grey = new SolidColorBrush(Color.FromRgb(0x52, 0x52, 0x52));
+        foreach (var line in foot.Band.Skip(1))
+        {
+            var text = Line(line, 10.5, grey);
+            dc.DrawText(text, new Point(left + 6, y));
+            y += text.Height + 12;
+        }
+        dc.DrawRectangle(accent, null, new Rect(centre - 1.5, y + 12, 3, Math.Max(0, area.Height - 60 - y)));
     }
 
     /// <summary>The A4 pages of a document, with watermark and footer. Each copy of a bill is numbered by itself.</summary>
@@ -613,6 +705,7 @@ public static class Printing
                     dc.DrawRectangle(Brushes.White, null, area);
                     Watermark(dc, foot, area, font);
                     dc.DrawRectangle(new VisualBrush(page.Visual) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = area }, null, area);
+                    DrawBand(dc, foot, area, font);
                     DrawFooter(dc, foot, area, font, i + 1, paginator.PageCount);
                 }
                 pages.Add(visual);

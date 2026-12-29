@@ -266,6 +266,8 @@ public partial class MainWindow
         var regular = Db.Practice.GstMode == GstMode.Regular;
         var itc = f.Check("Claim the GST as input credit", e.Itc ?? regular);
         var supplierGstin = f.Text("Supplier GSTIN", e.SupplierGstin);
+        var supplierAddress = f.Text("Supplier address (reverse charge)", e.SupplierAddress, 2);
+        var supplierSac = f.Text("HSN/SAC (reverse charge)", e.Sac);
         var supplierBill = f.Text("Supplier invoice no.", e.SupplierInvoice);
         var reverse = f.Check("We pay the GST (reverse charge)", e.ReverseCharge);
         var outside = f.Check("Bought from another State or abroad (IGST)", e.InterState);
@@ -309,6 +311,7 @@ public partial class MainWindow
             (e.InterState, e.Blocked) = (outside.IsChecked == true, block);
             (e.Use, e.Unpaid, e.PaidLater) = ((CreditUse)Math.Max(0, Array.IndexOf(CreditUses, Form.Picked<string>(use))), unpaid.IsChecked == true, paidLater);
             (e.SupplierGstin, e.SupplierInvoice, e.ReverseCharge) = (supplier, supplierBill.Text.Trim(), rcm);
+            (e.SupplierAddress, e.Sac) = (supplierAddress.Text.Trim(), supplierSac.Text.Trim());
             e.RcmTax = rcm ? Money.Round(a * Db.Practice.GstRate / 100m) : 0;
             e.Date = date.SelectedDate ?? e.Date;
             e.Category = Form.Picked<string>(category) ?? e.Category;

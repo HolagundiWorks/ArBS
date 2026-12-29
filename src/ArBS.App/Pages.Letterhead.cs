@@ -63,6 +63,9 @@ public partial class MainWindow
         }
         f.Add("", swatches);
         f.Note("For your name, lines and table headings on documents, and for buttons and highlights in the app. Pick one or type it as #RRGGBB.");
+        string[] templates = ["Classic: centred, boxed tables", "Modern: logo left, title right", "Studio: details right, footer columns", "Side band: coloured band (letters)"];
+        var template = f.Pick("Template", templates, templates[(int)d.Template]);
+        var website = f.Text("Website", d.Website);
         var head = f.Pick("Letterhead", HeadStyles, HeadStyles[(int)p.Letterhead]);
 
         // A chosen picture is copied into the company's folder when the form is saved.
@@ -131,6 +134,8 @@ public partial class MainWindow
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
             (p.Letterhead, p.LetterheadHeightMm) = (style, mm);
+            d.Template = (Template)Math.Max(0, Array.IndexOf(templates, Form.Picked<string>(template)));
+            d.Website = website.Text.Trim();
             (d.ShowLogo, d.LogoHeightMm, d.HeaderText, d.HeaderRule, d.Accent) = (showLogo.IsChecked == true, tall, headerText.Text.Trim(), headerRule.IsChecked == true, colour.Text.Trim());
             d.LogoPlace = Enum.Parse<Core.Place>(Form.Picked<string>(logoPlace) ?? "Centre");
             d.HeaderAlign = Enum.Parse<Core.Place>(Form.Picked<string>(headerAlign) ?? "Centre");

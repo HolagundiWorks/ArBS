@@ -80,8 +80,15 @@ public static class CreditNotes
         Row("Number and date", $"{note.Number} dated {note.Date:dd-MM-yyyy}");
         Row("Against invoice", $"{bill?.Number} dated {bill?.Date:dd-MM-yyyy}");
         if (db.Practice.Gstin.Length > 0) Row("Our GSTIN", db.Practice.Gstin);
+        if (db.Practice.Gstin.Length > 0) GstParticulars.Supplier(sb, db.Practice);
         Row("Issued to", client.Name + ", " + client.Address);
         if (client.Gstin.Length > 0) Row("Recipient GSTIN", client.Gstin);
+        if (db.Practice.Gstin.Length > 0)
+        {
+            Row("Recipient's State", client.Country.Length > 0 ? client.Country : $"{States.Name(client.StateCode)} ({client.StateCode})");
+            GstParticulars.Place(sb, note.PlaceOfSupply);
+            Row("HSN/SAC", GstReturns.SacOf(db, note.Sac, note.IncomeSourceId));
+        }
         Row("Reason", note.Notes);
         sb.AppendLine();
         sb.AppendLine("@grid");

@@ -215,7 +215,7 @@ Check("agreement and proposal use the own schedule", Documents.Agreement(ls, lp,
 
 // Other income: rent, commission, interest
 var inc = NewDb(GstMode.Regular);
-var tenant = new Client { Name = "Sample Tenant Ltd", Gstin = "29AAAAA0000A1Z5" };
+var tenant = new Client { Name = "Sample Tenant Ltd", Gstin = "29AAAAA0000A1Z5", Address = "Sample Street" };
 var family = new Client { Name = "Sample Family" };
 inc.Clients.AddRange([tenant, family]);
 IncomeSource Src(IncomeKind kind, Client c, decimal amount) { var x = new IncomeSource { Kind = kind, Name = kind.ToString(), ClientId = c.Id, Amount = amount, Sac = Income.DefaultSac(kind), TdsPercent = Income.DefaultTds(kind), StateCode = "29" }; inc.Sources.Add(x); return x; }

@@ -90,8 +90,29 @@ public static partial class Documents
         var p = db.Practice;
         var c = db.Client(inv.ClientId) ?? new Client();
         var prj = db.Project(inv.ProjectId);
-        sb.AppendLine("# " + title + Cancelled(inv));
-        if (declaration.Length > 0) sb.AppendLine("^ " + declaration);
+        var design = p.Design;
+        if (design.Template == Template.Classic)
+        {
+            sb.AppendLine("# " + title + Cancelled(inv));
+            if (declaration.Length > 0) sb.AppendLine("^ " + declaration);
+        }
+        else
+        {
+            // Logo (or name) to the left, the title large to the right.
+            sb.AppendLine("@split");
+            sb.AppendLine("@align Left");
+            if (p.Letterhead == LetterheadStyle.Typed && design.HeaderText.Trim().Length == 0)
+                sb.AppendLine(design.ShowLogo && p.LogoImage.Length > 0
+                    ? $"@image {Math.Clamp(design.LogoHeightMm, 8, 60)} {p.LogoImage}"
+                    : "# " + (p.Name.Length > 0 ? p.Name : p.Architect));
+            sb.AppendLine("@column");
+            sb.AppendLine("@align Right");
+            sb.AppendLine("# " + title + Cancelled(inv));
+            sb.AppendLine($"^ No. {inv.Number} · {inv.Date:dd-MM-yyyy}");
+            sb.AppendLine("@endsplit");
+            sb.AppendLine("@align Centre");
+            if (declaration.Length > 0) sb.AppendLine("^ " + declaration);
+        }
         sb.AppendLine("> Original for recipient");
         sb.AppendLine("@grid");
         sb.AppendLine("@cols 3,2");
@@ -202,6 +223,8 @@ public static partial class Documents
         return sb.ToString();
     }
 
+    private static decimal Rate(Expense e) => e.Amount == 0 ? 0 : Math.Round(e.RcmTax * 100 / e.Amount, 1);
+
     /// <summary>The practice's own invoice for a purchase on which it pays the tax.</summary>
     public static string SelfInvoice(Database db, Expense e)
     {
@@ -213,10 +236,14 @@ public static partial class Documents
         sb.AppendLine("@cols 2,4");
         Row(sb, "Number and date", $"{e.SelfInvoice} dated {e.Date:dd-MM-yyyy}");
         Row(sb, "Supplier", e.Vendor + (e.SupplierGstin.Length > 0 ? ", GSTIN " + e.SupplierGstin : ", unregistered"));
-        Row(sb, "Recipient", p.Name + ", GSTIN " + p.Gstin);
+        if (e.SupplierAddress.Length > 0) Row(sb, "Supplier's address", OneLine(e.SupplierAddress));
+        Row(sb, "Recipient", p.Name + ", " + OneLine(p.Address) + ", GSTIN " + p.Gstin);
         Row(sb, "Description", (e.Category + " " + e.Description).Trim());
+        if (e.Sac.Length > 0) Row(sb, "HSN/SAC", e.Sac);
+        GstParticulars.Place(sb, p.StateCode);
         Row(sb, "Value", Money.Format(e.Amount));
-        Row(sb, GstReturns.Inter(db, e.InterState, e.SupplierGstin) ? "IGST payable by the recipient" : "CGST and SGST payable by the recipient", Money.Format(e.RcmTax));
+        GstParticulars.Tax(sb, Rate(e), e.RcmTax, GstReturns.Inter(db, e.InterState, e.SupplierGstin));
+        Row(sb, "Tax payable on reverse charge", "Yes, by the recipient");
         sb.AppendLine("@space 10");
         sb.AppendLine("> Authorised signatory");
         return sb.ToString();
@@ -233,11 +260,14 @@ public static partial class Documents
         sb.AppendLine("@cols 2,4");
         Row(sb, "Number and date", $"{e.Voucher} dated {e.Date:dd-MM-yyyy}");
         Row(sb, "Paid to", e.Vendor + (e.SupplierGstin.Length > 0 ? ", GSTIN " + e.SupplierGstin : ", unregistered"));
-        Row(sb, "Paid by", p.Name + ", GSTIN " + p.Gstin);
+        if (e.SupplierAddress.Length > 0) Row(sb, "Supplier's address", OneLine(e.SupplierAddress));
+        Row(sb, "Paid by", p.Name + ", " + OneLine(p.Address) + ", GSTIN " + p.Gstin);
+        GstParticulars.Place(sb, p.StateCode);
         Row(sb, "Towards", (e.Category + " " + e.Description).Trim());
         Row(sb, "Against self-invoice", e.SelfInvoice);
         Row(sb, "Amount paid", Money.Format(e.Amount));
-        Row(sb, "GST on reverse charge, paid by us", Money.Format(e.RcmTax));
+        GstParticulars.Tax(sb, Rate(e), e.RcmTax, GstReturns.Inter(db, e.InterState, e.SupplierGstin));
+        Row(sb, "Tax payable on reverse charge", "Yes, by us");
         Row(sb, "Mode", e.Mode);
         sb.AppendLine("@space 10");
         sb.AppendLine("> Authorised signatory");

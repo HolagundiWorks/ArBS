@@ -67,13 +67,15 @@ public static class Advances
         void Row(string x, string y) => sb.AppendLine($"| {x} | {y.Replace("|", "/").Replace("\r", "").Replace("\n", ", ")} |");
         Row("Number and date", $"{a.RefundNumber} dated {a.RefundedOn:dd-MM-yyyy}");
         Row("Against receipt voucher", $"{a.Number} dated {a.Date:dd-MM-yyyy}");
+        GstParticulars.Supplier(sb, db.Practice);
         Row("Refunded to", client.Name + ", " + client.Address);
         if (client.Gstin.Length > 0) Row("GSTIN", client.Gstin);
+        if (a.Gst > 0) GstParticulars.Place(sb, a.PlaceOfSupply.Length > 0 ? a.PlaceOfSupply : client.StateCode);
         Row("Towards", "Advance for architectural services, not supplied");
         if (a.Gst > 0)
         {
             Row("Value", Money.Format(a.Amount - a.Gst));
-            Row($"GST at {a.GstRate:0.##}% ({(a.InterState ? "IGST" : "CGST and SGST")})", Money.Format(a.Gst));
+            GstParticulars.Tax(sb, a.GstRate, a.Gst, a.InterState);
             Row("Tax payable on reverse charge", "No");
         }
         sb.AppendLine($"|! Amount refunded | {Money.Format(a.Amount)} |");
@@ -94,6 +96,7 @@ public static class Advances
         sb.AppendLine("@cols 2,4");
         void Row(string x, string y) => sb.AppendLine($"| {x} | {y.Replace("|", "/").Replace("\r", "").Replace("\n", ", ")} |");
         Row("Number and date", $"{a.Number} dated {a.Date:dd-MM-yyyy}");
+        GstParticulars.Supplier(sb, db.Practice);
         Row("Received from", client.Name + ", " + client.Address);
         if (client.Gstin.Length > 0) Row("GSTIN", client.Gstin);
         Row("Towards", "Advance for architectural services" + (db.Project(a.ProjectId) is { } p ? ": " + p.Title : ""));
@@ -107,7 +110,7 @@ public static class Advances
         if (a.Gst > 0)
         {
             Row("Value", Money.Format(a.Amount - a.Gst));
-            Row($"GST at {a.GstRate:0.##}% ({(a.InterState ? "IGST" : "CGST and SGST")})", Money.Format(a.Gst));
+            GstParticulars.Tax(sb, a.GstRate, a.Gst, a.InterState);
         }
         sb.AppendLine($"|! Amount received | {Money.Format(a.Amount)} |");
         sb.AppendLine();

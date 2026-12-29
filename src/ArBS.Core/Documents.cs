@@ -35,7 +35,8 @@ public static partial class Documents
         LetterDesign.EveryPage(sb, p);
         if (p.Letterhead == LetterheadStyle.PrePrinted) sb.AppendLine($"@space {p.LetterheadHeightMm}");
         else if (p.Letterhead == LetterheadStyle.Image && p.LetterheadImage.Length > 0) sb.AppendLine($"@image {p.LetterheadHeightMm} {p.LetterheadImage}");
-        else LetterDesign.Header(sb, p, []);
+        // Other templates put the logo beside the document's title, unless a header has been written.
+        else if (p.Design.Template == Template.Classic || p.Design.HeaderText.Trim().Length > 0) LetterDesign.Header(sb, p, []);
     }
 
     private static void Letterhead(StringBuilder sb, Practice p)
@@ -52,7 +53,7 @@ public static partial class Documents
         if (p.Architect.Length > 0)
             lines.Add($"^ {p.Architect}, Architect" + (p.CoaNumber.Length > 0 ? $" · COA Reg. No. {p.CoaNumber}" : ""));
         if (p.Address.Length > 0) lines.Add("^ " + p.Address.Replace("\r", "").Replace("\n", ", "));
-        var contact = new[] { p.Phone, p.Email }.Where(s => s.Length > 0);
+        var contact = new[] { p.Phone, p.Email, p.Design.Website }.Where(s => s.Length > 0);
         if (contact.Any()) lines.Add("^ " + string.Join(" · ", contact));
         var ids = new List<string>();
         if (p.GstMode != GstMode.Unregistered) ids.Add("GSTIN " + p.Gstin);

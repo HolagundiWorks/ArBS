@@ -5,10 +5,13 @@ namespace ArBS.Core;
 
 public enum Place { Left, Centre, Right }
 public enum WatermarkKind { None, Text, Picture }
+public enum Template { Classic, Modern, Studio, SideBand }
 
 /// <summary>How the practice's letterhead looks: header, footer and watermark.</summary>
 public class LetterDesign
 {
+    public Template Template { get; set; } = Template.Modern;
+    public string Website { get; set; } = "";
     public bool ShowLogo { get; set; } = true;
     public Place LogoPlace { get; set; } = Place.Centre;
     public int LogoHeightMm { get; set; } = 18;
@@ -42,11 +45,16 @@ public class LetterDesign
         var accent = IsColour(d.Accent) ? d.Accent : "#FF7631";
         sb.AppendLine("@colour " + accent);
         if (d.PageNumbers) sb.AppendLine("@pagenumbers");
+        if (d.Template != Template.Classic) sb.AppendLine("@template " + d.Template.ToString().ToLowerInvariant());
         // Pre-printed paper carries its own footer and artwork.
         var printed = p.Letterhead == LetterheadStyle.PrePrinted;
         if (printed) return;
         sb.AppendLine($"@footstyle {d.FooterAlign} {(d.FooterRule ? "rule" : "plain")} {accent}");
         foreach (var line in Lines(d.FooterText).Take(5)) sb.AppendLine("@foot " + line);
+        // The studio footer sets out the contacts in labelled columns, unless lines are written for it.
+        if (d.Template == Template.Studio && !Lines(d.FooterText).Any())
+            foreach (var (label, value) in new[] { ("Phone", p.Phone), ("Email", p.Email), ("Address", string.Join(", ", Lines(p.Address))), ("Website", d.Website) })
+                if (value.Trim().Length > 0) sb.AppendLine($"@footcol {label}|{value.Trim().Replace("|", "/")}");
         if (d.Watermark == WatermarkKind.Text && d.WatermarkText.Trim().Length > 0)
             sb.AppendLine($"@watermark text {d.WatermarkStrength} {string.Join(" ", Lines(d.WatermarkText))}");
         else if (d.Watermark == WatermarkKind.Picture && d.WatermarkImage.Length > 0)
@@ -61,13 +69,38 @@ public class LetterDesign
         var text = own.Count > 0 ? own : automatic.ToList();
         var logo = d.ShowLogo && p.LogoImage.Length > 0;
         var height = Math.Clamp(d.LogoHeightMm, 8, 60);
+        if (d.Template == Template.SideBand && text.Count > 0)
+        {
+            // Drawn down the side of every page, so nothing goes in the text.
+            if (logo) sb.AppendLine("@bandlogo " + p.LogoImage);
+            foreach (var line in text) sb.AppendLine("@band " + line[2..]);
+            return;
+        }
+        if (d.Template == Template.Studio && text.Count > 0)
+        {
+            // Logo and name on the left, the details small on the right, one rule under both.
+            sb.AppendLine("@split");
+            sb.AppendLine("@align Left");
+            if (logo) sb.AppendLine($"@image {height} {p.LogoImage}");
+            sb.AppendLine(text[0]);
+            sb.AppendLine("@column");
+            sb.AppendLine("@align Right");
+            foreach (var line in text.Skip(1)) sb.AppendLine(line);
+            sb.AppendLine("@endsplit");
+            sb.AppendLine("@align Centre");
+            if (d.HeaderRule) sb.AppendLine("---");
+            return;
+        }
+        var modern = d.Template == Template.Modern;
 
-        var beside = logo && d.LogoPlace != Place.Centre;
+        var place = modern ? Place.Left : d.LogoPlace;
+        var align = modern ? Place.Left : d.HeaderAlign;
+        var beside = logo && place != Place.Centre;
         if (logo && !beside) sb.AppendLine($"@image {height} {p.LogoImage}");
-        if (beside) sb.AppendLine($"@side {d.LogoPlace} {height} {p.LogoImage}");
+        if (beside) sb.AppendLine($"@side {place} {height} {p.LogoImage}");
         if (text.Count > 0)
         {
-            sb.AppendLine("@align " + d.HeaderAlign);
+            sb.AppendLine("@align " + align);
             foreach (var line in text) sb.AppendLine(line);
             sb.AppendLine("@align Centre");
         }

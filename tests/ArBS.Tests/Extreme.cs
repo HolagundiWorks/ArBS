@@ -769,6 +769,23 @@ internal static class Extreme
                 && !Documents.Invoice(db, new Invoice { ClientId = "c", Date = DateTime.Today, Lines = [new InvoiceLine { Description = "x", Amount = 100 }] }).Contains("fee statement");
         });
 
+        Try("GST particulars are on the tax invoice in every template, and on the vouchers", () =>
+        {
+            Gst(out var db);
+            var p = db.Practice;
+            var bill = To(db, "c", 1000);
+            foreach (var template in Enum.GetValues<Template>())
+            {
+                p.Design.Template = template;
+                var doc = Documents.Invoice(db, bill);
+                if (new[] { "TAX INVOICE", p.Gstin, bill.Number, "Date: ", "State: ", "Place of supply: ", "HSN/SAC", "Taxable value", "CGST @ 9%", "SGST @ 9%",
+                        "Invoice total", "Tax payable on reverse charge", "Original for recipient", "Duplicate for supplier", "Authorised signatory" }.Any(x => !doc.Contains(x))) return false;
+            }
+            var (error, advance) = Advances.Receive(db, "c", null, DateTime.Today, 1180, "Bank");
+            var voucher = Advances.Voucher(db, advance!);
+            return error is null && new[] { "Our GSTIN", "CGST @ 9%", "SGST @ 9%", "Place of supply", "reverse charge" }.All(voucher.Contains);
+        });
+
         Console.WriteLine($"Extreme cases: {cases - failures} of {cases} passed.");
         return failures;
     }

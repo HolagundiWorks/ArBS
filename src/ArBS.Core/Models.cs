@@ -190,6 +190,9 @@ public class Expense : Entity
     /// <summary>Whether input tax credit is claimed. Fixed when first saved.</summary>
     public bool? Itc { get; set; }
     public string SupplierGstin { get; set; } = "";
+    /// <summary>For a self-invoice and payment voucher.</summary>
+    public string SupplierAddress { get; set; } = "";
+    public string Sac { get; set; } = "";
     public string SupplierInvoice { get; set; } = "";
     /// <summary>The practice pays the GST itself; Amount is then without tax.</summary>
     public bool ReverseCharge { get; set; }

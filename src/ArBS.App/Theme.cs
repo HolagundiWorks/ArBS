@@ -27,6 +27,9 @@ public static class Theme
         return c;
     }
 
+    /// <summary>Text that reads on the colour: dark or white.</summary>
+    public static Color On(Color c) => Contrast(c, Parse("#161616")) >= Contrast(c, Colors.White) ? Parse("#161616") : Colors.White;
+
     /// <summary>Colours the running app. Text on the accent is dark or white, whichever reads better.</summary>
     public static void Apply(string hex)
     {

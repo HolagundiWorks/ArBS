@@ -81,6 +81,8 @@ public static class Billing
         if (p.GstMode == GstMode.Regular)
         {
             if (Compliance.CheckGstin(client.Gstin, client.StateCode) is { } wrong) return "The client's GSTIN needs correcting. " + wrong;
+            if (client.Gstin.Length > 0 && client.Address.Trim().Length == 0)
+                return "A tax invoice to a registered client must show their address. Add it under Clients.";
             if (client.Gstin.Length == 0 && client.Address.Trim().Length == 0 && inv.Lines.Sum(l => l.Amount) >= 50_000m)
                 return "A bill of ₹50,000 or more to an unregistered client needs the client's address.";
         }
