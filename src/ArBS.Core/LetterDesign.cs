@@ -62,14 +62,14 @@ public class LetterDesign
     }
 
     /// <summary>The logo and the header lines.</summary>
-    internal static void Header(StringBuilder sb, Practice p, IEnumerable<string> automatic)
+    internal static void Header(StringBuilder sb, Practice p, IEnumerable<string> automatic, bool correspondence = false)
     {
         var d = p.Design;
         var own = Lines(d.HeaderText).Take(8).Select((l, i) => (i == 0 ? "# " : "^ ") + l).ToList();
         var text = own.Count > 0 ? own : automatic.ToList();
         var logo = d.ShowLogo && p.LogoImage.Length > 0;
         var height = Math.Clamp(d.LogoHeightMm, 8, 60);
-        if (d.Template == Template.SideBand && text.Count > 0)
+        if (d.Template == Template.SideBand && correspondence && text.Count > 0)
         {
             // Drawn down the side of every page, so nothing goes in the text.
             if (logo) sb.AppendLine("@bandlogo " + p.LogoImage);
@@ -91,7 +91,7 @@ public class LetterDesign
             if (d.HeaderRule) sb.AppendLine("---");
             return;
         }
-        var modern = d.Template == Template.Modern;
+        var modern = d.Template is Template.Modern or Template.SideBand;
 
         var place = modern ? Place.Left : d.LogoPlace;
         var align = modern ? Place.Left : d.HeaderAlign;

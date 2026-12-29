@@ -51,6 +51,7 @@ public static class EditLog
 
     public static string Report(Database db, Period period)
     {
+        db = Printable.Of(db);
         var sb = new StringBuilder();
         Documents.ReportHead(sb, db.Practice);
         sb.AppendLine("# Edit log");

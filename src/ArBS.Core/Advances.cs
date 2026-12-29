@@ -58,6 +58,8 @@ public static class Advances
     /// <summary>Issued when an advance is returned without any supply (rule 51).</summary>
     public static string RefundVoucher(Database db, Advance a)
     {
+        db = Printable.Of(db);
+        a = Printable.Of(a);
         var client = db.Client(a.ClientId) ?? new Client();
         var sb = new StringBuilder();
         Documents.ReportHead(sb, db.Practice);
@@ -88,6 +90,8 @@ public static class Advances
 
     public static string Voucher(Database db, Advance a)
     {
+        db = Printable.Of(db);
+        a = Printable.Of(a);
         var client = db.Client(a.ClientId) ?? new Client();
         var sb = new StringBuilder();
         Documents.ReportHead(sb, db.Practice);

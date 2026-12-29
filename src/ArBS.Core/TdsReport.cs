@@ -83,6 +83,7 @@ public static class TdsReport
 
     public static string Report(Database db, int fy)
     {
+        db = Printable.Of(db);
         var parties = Parties(db, fy);
         var entries = Entries(db, fy);
         var sb = new StringBuilder();

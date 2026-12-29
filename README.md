@@ -63,7 +63,7 @@ in place of `Documents\ArBS`.
 .\installer\build.ps1
 ```
 
-The result is `installer\ArBS-Setup-0.7.0.exe`. It installs for the current user without administrator rights,
+The result is `installer\ArBS-Setup-0.7.1.exe`. It installs for the current user without administrator rights,
 includes .NET, and leaves company files alone on uninstall.
 
 ## To confirm with an accountant or COA

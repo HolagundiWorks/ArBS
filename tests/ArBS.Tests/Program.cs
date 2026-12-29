@@ -426,5 +426,6 @@ if (args is ["--demo", var folder])
 }
 
 failures += Extreme.Run();
+failures += Sweep.Run();
 Console.WriteLine(failures == 0 ? "All tests passed." : $"{failures} test(s) failed.");
 return failures == 0 ? 0 : 1;

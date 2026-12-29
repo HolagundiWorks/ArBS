@@ -13,6 +13,7 @@ public static class GstRules
 
     public static string Summary(Database db, DateTime today)
     {
+        db = Printable.Of(db);
         var p = db.Practice;
         var fy = Billing.FinancialYear(today);
         var sb = new StringBuilder();

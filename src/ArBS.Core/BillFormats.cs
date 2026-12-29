@@ -26,13 +26,21 @@ public static partial class Documents
             sb.AppendLine($"Tax payable on reverse charge: Yes. GST of {Money.Rs(inv.RcmTax)} at {inv.GstRate:0.##}% is payable by the recipient and is not included above.");
     }
 
-    public static string Invoice(Database db, Invoice inv) => inv.GstMode switch
+    public static string Invoice(Database db, Invoice inv) => InvoiceFrom(Printable.Of(db), Printable.Of(inv));
+
+    private static string InvoiceFrom(Database db, Invoice inv) => inv.GstMode switch
     {
         // A service invoice goes in duplicate: the original to the client, the second copy kept.
         GstMode.Regular => inv.Supply == Supply.Exempt ? BillOfSupply(db, inv) : Copies(TaxInvoice(db, inv)),
         GstMode.Composition => BillOfSupply(db, inv),
-        _ => LetterheadInvoice(db, inv),
+        _ => LetterheadInvoice(Unregistered(db), inv),
     };
+
+    private static Database Unregistered(Database copy)
+    {
+        (copy.Practice.Gstin, copy.Practice.GstMode) = ("", GstMode.Unregistered);
+        return copy;
+    }
 
     private static string Copies(string original) =>
         original + "@newcopy\n" + original.Replace("> Original for recipient", "> Duplicate for supplier");
@@ -228,6 +236,8 @@ public static partial class Documents
     /// <summary>The practice's own invoice for a purchase on which it pays the tax.</summary>
     public static string SelfInvoice(Database db, Expense e)
     {
+        db = Printable.Of(db);
+        e = Printable.Of(e);
         var p = db.Practice;
         var sb = new StringBuilder();
         Letterhead(sb, p);
@@ -252,6 +262,8 @@ public static partial class Documents
     /// <summary>Given to a supplier paid for a purchase on reverse charge (section 31(3)(g)).</summary>
     public static string PaymentVoucher(Database db, Expense e)
     {
+        db = Printable.Of(db);
+        e = Printable.Of(e);
         var p = db.Practice;
         var sb = new StringBuilder();
         Letterhead(sb, p);
@@ -294,6 +306,9 @@ public static partial class Documents
 
     public static string Proforma(Database db, Invoice inv)
     {
+        db = Printable.Of(db);
+        inv = Printable.Of(inv);
+        if (inv.GstMode == GstMode.Unregistered) (db.Practice.Gstin, db.Practice.GstMode) = ("", GstMode.Unregistered);
         var p = db.Practice;
         var sb = new StringBuilder();
         Letterhead(sb, p);

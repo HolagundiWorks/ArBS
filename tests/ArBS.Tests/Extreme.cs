@@ -786,6 +786,27 @@ internal static class Extreme
             return error is null && new[] { "Our GSTIN", "CGST @ 9%", "SGST @ 9%", "Place of supply", "reverse charge" }.All(voucher.Contains);
         });
 
+        Try("a bill made while unregistered stays without a GSTIN after registration", () =>
+        {
+            var db = New(GstMode.Unregistered);
+            db.Practice.Gstin = "";
+            var bill = Draft(1000); var proforma = Draft(1000);
+            if (Billing.Issue(db, bill) is not null || Billing.IssueProforma(db, proforma) is not null) return false;
+            (db.Practice.GstMode, db.Practice.Gstin) = (GstMode.Regular, "29ABCDE1234F1Z5");
+            var note = CreditNotes.Issue(db, bill, bill.Date, 10, "Discount").Note;
+            var documents = new List<string> { Documents.Invoice(db, bill), Documents.Proforma(db, proforma) };
+            if (note != null) documents.Add(CreditNotes.Document(db, note));
+            return documents.All(d => !d.Contains("GSTIN")) && db.Practice.Gstin.Length > 0;
+        });
+
+        Try("a credit note names the supplier and GSTIN once", () =>
+        {
+            Gst(out var db);
+            var bill = To(db, "c", 1000);
+            var doc = CreditNotes.Document(db, CreditNotes.Issue(db, bill, bill.Date, 10, "Discount").Note!);
+            return doc.Split("| Our GSTIN |").Length == 2;
+        });
+
         Console.WriteLine($"Extreme cases: {cases - failures} of {cases} passed.");
         return failures;
     }

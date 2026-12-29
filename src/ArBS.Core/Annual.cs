@@ -62,6 +62,7 @@ public static class Penalty
 
     public static string Report(Database db, GstForm form, Period period, DateTime filed, decimal cash, decimal turnover, bool nil)
     {
+        db = Printable.Of(db);
         var c = Work(db, form, period, filed, cash, turnover, nil);
         var sb = new StringBuilder();
         Documents.ReportHead(sb, db.Practice);
@@ -91,6 +92,7 @@ public static class Gstr9
 
     public static string Report(Database db, int fy)
     {
+        db = Printable.Of(db);
         var year = Period.Year(fy);
         var r = GstReturns.Build(db, year);
         var sb = new StringBuilder();

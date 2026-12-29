@@ -346,6 +346,7 @@ public static class Reconcile
     /// <summary>For one account, or for all of them when none is named.</summary>
     public static string Report(Database db, DateTime from, DateTime to, string? account = null)
     {
+        db = Printable.Of(db);
         var lines = db.BankLines.Where(l => l.Date >= from && l.Date <= to && (account is null || l.Account == account)).OrderBy(l => l.Date).ToList();
         var open = lines.Where(l => !IsSettled(db, l)).ToList();
         var receipts = Taken(db, BankMatch.Receipt);

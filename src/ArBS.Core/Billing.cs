@@ -142,10 +142,11 @@ public static class Billing
     }
 
     /// <summary>Applies the client's terms and checks the draft; a refused draft is left as it was.</summary>
-    private static string? Prepare(Database db, Invoice inv)
+    private static string? Prepare(Database db, Invoice inv, bool settled = false)
     {
         var before = (inv.Kind, inv.Sac, inv.Supply);
-        (inv.Kind, inv.Sac, inv.Supply) = ClientTerms(db, inv);
+        // A bill from a proforma keeps the terms the proforma was made on.
+        if (!settled) (inv.Kind, inv.Sac, inv.Supply) = ClientTerms(db, inv);
         var error = CheckDraft(db, inv);
         if (error != null) (inv.Kind, inv.Sac, inv.Supply) = before;
         return error;
@@ -162,10 +163,12 @@ public static class Billing
     }
 
     /// <summary>Checks the draft, numbers it, freezes its tax and adds it to the books.</summary>
-    public static string? Issue(Database db, Invoice inv)
+    public static string? Issue(Database db, Invoice inv) => Issue(db, inv, settled: false);
+
+    private static string? Issue(Database db, Invoice inv, bool settled)
     {
         var before = (inv.Kind, inv.Sac, inv.Supply);
-        if (Prepare(db, inv) is { } error) return error;
+        if (Prepare(db, inv, settled) is { } error) return error;
         var latest = db.Invoices
             .Where(i => FinancialYear(i.Date) == FinancialYear(inv.Date))
             .Select(i => (DateTime?)i.Date.Date).Max();
@@ -211,7 +214,7 @@ public static class Billing
             Lines = proforma.Lines.Select(l => new InvoiceLine
                 { Description = l.Description, Amount = l.Amount, PureAgent = l.PureAgent, StageKey = l.StageKey }).ToList(),
         };
-        if (Issue(db, inv) is { } error) return (error, null);
+        if (Issue(db, inv, settled: true) is { } error) return (error, null);
         proforma.ConvertedTo = inv.Id;
         return (null, inv);
     }

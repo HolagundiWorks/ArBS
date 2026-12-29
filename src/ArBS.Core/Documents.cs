@@ -39,7 +39,7 @@ public static partial class Documents
         else if (p.Design.Template == Template.Classic || p.Design.HeaderText.Trim().Length > 0) LetterDesign.Header(sb, p, []);
     }
 
-    private static void Letterhead(StringBuilder sb, Practice p)
+    private static void Letterhead(StringBuilder sb, Practice p, bool correspondence = false)
     {
         LetterDesign.EveryPage(sb, p);
         // Printing on the practice's own stationery, or with an image of it: no typed heading.
@@ -59,7 +59,7 @@ public static partial class Documents
         if (p.GstMode != GstMode.Unregistered) ids.Add("GSTIN " + p.Gstin);
         if (p.Pan.Length > 0) ids.Add("PAN " + p.Pan);
         if (ids.Count > 0) lines.Add("^ " + string.Join(" · ", ids));
-        LetterDesign.Header(sb, p, lines);
+        LetterDesign.Header(sb, p, lines, correspondence);
     }
 
     /// <summary>Starting text of a letter. The architect edits it before saving.</summary>
@@ -106,6 +106,8 @@ public static partial class Documents
     /// <summary>The payment schedule with the invoices raised against each instalment.</summary>
     public static string PaymentSchedule(Database db, Project prj)
     {
+        db = Printable.Of(db);
+        prj = Printable.Of(prj);
         var fee = prj.TotalFee;
         var sb = new StringBuilder();
         Letterhead(sb, db.Practice);
@@ -142,6 +144,8 @@ public static partial class Documents
 
     public static string Letter(Database db, Letter l)
     {
+        db = Printable.Of(db);
+        l = Printable.Of(l);
         var p = db.Practice;
         var c = db.Client(l.ClientId) ?? new Client();
         var fromClient = l.Kind == LetterKinds[0];
@@ -151,7 +155,7 @@ public static partial class Documents
             sb.AppendLine("From: " + c.Name);
             sb.AppendLine(Plain(c.Address));
         }
-        else Letterhead(sb, p);
+        else Letterhead(sb, p, correspondence: true);
         sb.AppendLine("> Date: " + D(l.Date));
         if (!fromClient)
         {
@@ -174,11 +178,13 @@ public static partial class Documents
 
     public static string Agreement(Database db, Project prj, DateTime date)
     {
+        db = Printable.Of(db);
+        prj = Printable.Of(prj);
         var p = db.Practice;
         var c = db.Client(prj.ClientId) ?? new Client();
         var fee = prj.TotalFee;
         var sb = new StringBuilder();
-        Letterhead(sb, p);
+        Letterhead(sb, p, correspondence: true);
         sb.AppendLine("## AGREEMENT FOR ARCHITECTURAL SERVICES");
         sb.AppendLine($"This agreement is made on {D(date)} between {c.Name}, {c.Address.Replace("\r", "").Replace("\n", ", ")} (the Client) and {p.Architect}, Architect, COA Registration No. {p.CoaNumber}, practising as sole proprietor of {p.Name} (the Architect).");
         sb.AppendLine($"The Client appoints the Architect for the project \"{prj.Title}\" at {prj.SiteAddress.Replace("\r", "").Replace("\n", ", ")}. Category: {prj.Category}.");

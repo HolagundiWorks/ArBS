@@ -177,6 +177,7 @@ public static class Income
 
     public static string Statement(Database db, int fy)
     {
+        db = Printable.Of(db);
         var rows = Rows(db, fy);
         var sb = new StringBuilder();
         string Cell(string s) => s.Replace("|", "/").Replace("\n", " ");

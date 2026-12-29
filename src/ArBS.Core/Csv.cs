@@ -85,7 +85,7 @@ public static class Bills
 {
     public static readonly string[] Columns =
     [
-        "Number", "Date", "Client", "Client GSTIN", "Project", "Income source", "GST status", "Supply", "Place of supply", "SAC",
+        "Number", "Date", "Client", "Client GSTIN", "Project", "Income source", "Type of income", "GST status", "Supply", "Place of supply", "SAC",
         "Description", "Amount", "Pure agent", "Stage key", "GST rate", "CGST", "SGST", "IGST", "Round off", "Total",
         "Status", "Received", "TDS", "Received on", "Notes",
     ];
@@ -102,7 +102,7 @@ public static class Bills
                 yield return
                 [
                     i.Number, i.Date.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture), client?.Name ?? "", client?.Gstin ?? "",
-                    db.Project(i.ProjectId)?.Title ?? "", db.Source(i.IncomeSourceId)?.Name ?? "", i.GstMode.ToString(), i.Supply.ToString(),
+                    db.Project(i.ProjectId)?.Title ?? "", db.Source(i.IncomeSourceId)?.Name ?? "", Income.TypeOf(db, i), i.GstMode.ToString(), i.Supply.ToString(),
                     i.PlaceOfSupply, i.Sac, l.Description, N(l.Amount), l.PureAgent ? "Yes" : "", l.StageKey ?? "", N(i.GstRate),
                     N(i.Cgst), N(i.Sgst), N(i.Igst), N(i.RoundOff), N(i.Total), i.Status.ToString(),
                     N(paid.Sum(r => r.Amount)), N(paid.Sum(r => r.Tds)),
@@ -193,6 +193,7 @@ public static class Bills
                 Number = number, Date = date, ClientId = client.Id, Lines = lines, Notes = Get(first, "Notes"), Sac = Get(first, "SAC"),
                 ProjectId = db.Projects.FirstOrDefault(p => p.ClientId == client.Id && p.Title.Equals(Get(first, "Project"), StringComparison.OrdinalIgnoreCase))?.Id,
                 IncomeSourceId = db.Sources.FirstOrDefault(s => s.Name.Equals(Get(first, "Income source"), StringComparison.OrdinalIgnoreCase))?.Id,
+                Kind = Array.FindIndex(Income.KindNames, k => k.Equals(Get(first, "Type of income"), StringComparison.OrdinalIgnoreCase)) is var at_ and >= 0 ? (IncomeKind)at_ : null,
                 GstMode = Choice("GST status", db.Practice.GstMode),
                 Supply = Choice("Supply", Supply.Taxable),
                 Status = Choice("Status", InvoiceStatus.Issued),

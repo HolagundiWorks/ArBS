@@ -69,8 +69,11 @@ public static class CreditNotes
 
     public static string Document(Database db, Invoice note)
     {
+        db = Printable.Of(db);
+        note = Printable.Of(note);
         var bill = db.Invoice(note.CreditFor);
         var client = db.Client(note.ClientId) ?? new Client();
+        if (note.GstMode == GstMode.Unregistered) (db.Practice.Gstin, db.Practice.GstMode) = ("", GstMode.Unregistered);
         var sb = new StringBuilder();
         Documents.ReportHead(sb, db.Practice);
         sb.AppendLine("# Credit Note" + (note.Status == InvoiceStatus.Cancelled ? " (CANCELLED)" : ""));
@@ -79,7 +82,6 @@ public static class CreditNotes
         void Row(string a, string b) => sb.AppendLine($"| {a} | {b.Replace("|", "/").Replace("\r", "").Replace("\n", ", ")} |");
         Row("Number and date", $"{note.Number} dated {note.Date:dd-MM-yyyy}");
         Row("Against invoice", $"{bill?.Number} dated {bill?.Date:dd-MM-yyyy}");
-        if (db.Practice.Gstin.Length > 0) Row("Our GSTIN", db.Practice.Gstin);
         if (db.Practice.Gstin.Length > 0) GstParticulars.Supplier(sb, db.Practice);
         Row("Issued to", client.Name + ", " + client.Address);
         if (client.Gstin.Length > 0) Row("Recipient GSTIN", client.Gstin);

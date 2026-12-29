@@ -42,6 +42,7 @@ public static class Filing
 
     public static string Report(Database db, Period period)
     {
+        db = Printable.Of(db);
         var p = db.Practice;
         var bills = db.Invoices.Where(i => period.Has(i.Date)).OrderBy(i => i.Date).ThenBy(i => i.Number).ToList();
         var issued = bills.Where(i => i.Status == InvoiceStatus.Issued).ToList();

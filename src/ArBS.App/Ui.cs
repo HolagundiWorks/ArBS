@@ -543,7 +543,7 @@ public static class Printing
         public double RightEdge => Band.Count > 0 ? 44 : 56;
 
         /// <summary>Room to leave at the foot of the page.</summary>
-        public double Height => Math.Max(44, 40 + Math.Max(Lines.Count * 13, Columns.Count > 2 ? 58 : Columns.Count > 0 ? 29 : 0)
+        public double Height => Math.Max(44, 40 + Math.Max(Lines.Count * 13, Columns.Count > 2 ? 70 : Columns.Count > 0 ? 36 : 0)
             + (Numbers ? 13 : 0) + (Rule && Lines.Count + Columns.Count > 0 ? 8 : 0));
 
         public static Footer Read(string markup)
@@ -616,17 +616,17 @@ public static class Printing
         // Two to a row, each under its label, beside a two-tone bar in the accent.
         if (foot.Columns.Count > 0)
         {
-            var deep = foot.Columns.Count > 2 ? 54 : 26;
+            var deep = foot.Columns.Count > 2 ? 66 : 34;
             dc.DrawRectangle(new SolidColorBrush(foot.Colour), null, new Rect(edge, top, 4, deep / 2.0));
             dc.DrawRectangle(grey, null, new Rect(edge, top + deep / 2.0, 4, deep / 2.0));
             for (var i = 0; i < foot.Columns.Count; i++)
             {
-                var at = new Point(edge + 14 + i % 2 * 280, top + i / 2 * 28);
+                var at = new Point(edge + 14 + i % 2 * 280, top + i / 2 * 34);
                 var label = new FormattedText(foot.Columns[i][0], CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, 9, Brushes.Black, 1);
                 label.SetFontWeight(FontWeights.Bold);
                 dc.DrawText(label, at);
                 dc.DrawText(new FormattedText(foot.Columns[i][1], Money.India, FlowDirection.LeftToRight, font, 10, grey, 1)
-                    { MaxTextWidth = 260, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis }, new Point(at.X, at.Y + 12));
+                    { MaxTextWidth = 262, MaxLineCount = 2, LineHeight = 11, Trimming = TextTrimming.CharacterEllipsis }, new Point(at.X, at.Y + 12));
             }
         }
         var y = top;

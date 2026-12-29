@@ -238,6 +238,7 @@ public static class Books
 
     public static string DayBook(Database db, Period period)
     {
+        db = Printable.Of(db);
         var sb = Start(db, "Day book (journal)", period.Label + " · " + BasisName(db));
         sb.AppendLine("@cols 2,2,3,6,3,3");
         sb.AppendLine("|! Date | Voucher | Ref | Account and narration | Debit (₹) | Credit (₹) |");
@@ -259,6 +260,7 @@ public static class Books
     /// <summary>The cash book, or the bank book of all accounts together.</summary>
     public static string MoneyBook(Database db, string account, Period period)
     {
+        db = Printable.Of(db);
         bool Ours(string a) => a == account || account == Bank && a.StartsWith(Bank + ": ");
         var lines = Journal(db).SelectMany(v => v.Postings.Where(p => Ours(p.Account)).Select(p => (Voucher: v, Posting: p))).ToList();
         var balance = lines.Where(l => l.Voucher.Date < period.From).Sum(l => l.Posting.Debit - l.Posting.Credit);
@@ -281,6 +283,7 @@ public static class Books
     /// <summary>The balance in the books against the closing balance on the imported statements.</summary>
     public static string BankReconciliation(Database db, DateTime upTo)
     {
+        db = Printable.Of(db);
         var balances = Balances(db, upTo);
         var all = balances.Where(x => x.Account == Bank || x.Account.StartsWith(Bank + ": ")).Sum(x => x.Balance);
         // What no statement line has been matched to stays in the plain bank account.
@@ -336,6 +339,7 @@ public static class Books
 
     public static string TrialBalance(Database db, DateTime upTo)
     {
+        db = Printable.Of(db);
         var balances = Balances(db, upTo);
         var sb = Start(db, "Trial balance", "As at " + upTo.ToString("dd-MM-yyyy") + " · " + BasisName(db));
         sb.AppendLine("@cols 8,3,3");
@@ -349,6 +353,7 @@ public static class Books
 
     public static string BalanceSheet(Database db, DateTime upTo)
     {
+        db = Printable.Of(db);
         var balances = Balances(db, upTo);
         decimal Of(Func<AccountGroup, bool> pick) => balances.Where(x => pick(Group(db, x.Account))).Sum(x => x.Balance);
         // Credit balances are positive on the liabilities side.

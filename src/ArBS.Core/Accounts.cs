@@ -75,6 +75,7 @@ public static class Accounts
 
     public static string Ledger(Database db, LedgerKind kind, string id, Period period)
     {
+        db = Printable.Of(db);
         var name = Parties(db, kind).FirstOrDefault(p => p.Id == id).Name ?? id;
         var all = Lines(db, kind, id);
         var opening = all.Where(l => l.Date.Date < period.From).Sum(l => l.Debit - l.Credit);
@@ -101,6 +102,7 @@ public static class Accounts
     /// <summary>Those on the payroll only; payments off the payroll appear as expenses.</summary>
     public static string SalaryRegister(Database db, Period period)
     {
+        db = Printable.Of(db);
         // Paise only where there are some, so that eleven columns fit the page.
         static string M(decimal v) => v == 0 ? "-" : v.ToString("#,##,##0.##", Money.India);
         var rows = db.Salaries.Where(s => s.OnRolls && period.Has(s.Month))
@@ -124,6 +126,7 @@ public static class Accounts
     /// <summary>The professional account in the two-sided form, with other heads of income apart from it.</summary>
     public static string IncomeAndExpenditure(Database db, Period period)
     {
+        db = Printable.Of(db);
         var sums = Books.Journal(db).Where(v => period.Has(v.Date)).SelectMany(v => v.Postings)
             .GroupBy(p => p.Account).Select(g => (Account: g.Key, Net: g.Sum(p => p.Debit - p.Credit))).Where(x => x.Net != 0).ToList();
         List<(string Head, decimal Amount)> Of(AccountGroup group, int sign) =>

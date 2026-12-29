@@ -188,6 +188,8 @@ public static class Staff
 
     public static string Payslip(Database db, Salary s)
     {
+        db = Printable.Of(db);
+        s = Printable.Of(s);
         var e = db.Employees.FirstOrDefault(x => x.Id == s.EmployeeId) ?? new Employee();
         var sb = new StringBuilder();
         Documents.ReportHead(sb, db.Practice);
